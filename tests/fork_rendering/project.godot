@@ -1,0 +1,18 @@
+; Draws what the fork added to Godot and checks the pixels: see README.md.
+config_version=5
+
+[application]
+
+config/name="Fork rendering tests"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=640
+window/size/viewport_height=360
+window/vsync/vsync_mode=0
+
+[rendering]
+
+rendering_device/driver.windows="vulkan"
+renderer/rendering_method="forward_plus"

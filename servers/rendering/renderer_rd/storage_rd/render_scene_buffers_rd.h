@@ -182,6 +182,10 @@ private:
 
 	void update_samplers();
 
+	// Ray traced lighting for the opaque pass, for this frame only.
+	RID ray_traced_visibility;
+	RID ray_traced_reflections;
+
 protected:
 	static void _bind_methods();
 
@@ -214,6 +218,11 @@ public:
 		temporal_reset_pending = false;
 		return pending;
 	}
+
+	// Ray traced lighting
+	void set_ray_traced_lighting(RID p_visibility, RID p_reflections);
+	_FORCE_INLINE_ RID get_ray_traced_visibility() const { return ray_traced_visibility; }
+	_FORCE_INLINE_ RID get_ray_traced_reflections() const { return ray_traced_reflections; }
 
 #ifdef METAL_ENABLED
 	void ensure_mfx(RendererRD::MFXSpatialEffect *p_effect);

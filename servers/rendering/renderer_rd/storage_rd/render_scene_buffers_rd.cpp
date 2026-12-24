@@ -60,6 +60,8 @@ void RenderSceneBuffersRD::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_texture_slice_size", "context", "name", "mipmap"), &RenderSceneBuffersRD::get_texture_slice_size);
 	ClassDB::bind_method(D_METHOD("clear_context", "context"), &RenderSceneBuffersRD::clear_context);
 
+	ClassDB::bind_method(D_METHOD("set_ray_traced_lighting", "visibility", "reflections"), &RenderSceneBuffersRD::set_ray_traced_lighting);
+
 	// Access to some core buffers so users don't need to know their names.
 	ClassDB::bind_method(D_METHOD("get_color_texture", "msaa"), &RenderSceneBuffersRD::_get_color_texture, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("get_color_layer", "layer", "msaa"), &RenderSceneBuffersRD::_get_color_layer, DEFVAL(false));
@@ -127,7 +129,18 @@ void RenderSceneBuffersRD::update_samplers() {
 	samplers = material_storage->samplers_rd_allocate(computed_mipmap_bias, anisotropic_filtering_level);
 }
 
+void RenderSceneBuffersRD::set_ray_traced_lighting(RID p_visibility, RID p_reflections) {
+	ERR_FAIL_COND_MSG(p_visibility.is_valid() && !RD::get_singleton()->texture_is_valid(p_visibility), "The visibility texture isn't a valid RenderingDevice texture.");
+	ERR_FAIL_COND_MSG(p_reflections.is_valid() && !RD::get_singleton()->texture_is_valid(p_reflections), "The reflections texture isn't a valid RenderingDevice texture.");
+
+	ray_traced_visibility = p_visibility;
+	ray_traced_reflections = p_reflections;
+}
+
 void RenderSceneBuffersRD::cleanup() {
+	ray_traced_visibility = RID();
+	ray_traced_reflections = RID();
+
 	// Free our data buffers (but don't destroy them)
 	for (KeyValue<StringName, Ref<RenderBufferCustomDataRD>> &E : data_buffers) {
 		E.value->free_data();

@@ -801,6 +801,15 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 					rb_data = rd->get_custom_data(RB_SCOPE_FORWARD_CLUSTERED);
 					ss_flags |= (rb_data.is_valid() && !rb_data->ss_effects_data.ssr.half_size) ? SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR : 0;
 				}
+
+				// Ray traced lighting takes the place of the screen-space kind.
+				if (rd->get_ray_traced_visibility().is_valid()) {
+					ss_flags |= SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO | SCREEN_SPACE_EFFECTS_FLAGS_USE_RAY_TRACED_VISIBILITY;
+				}
+				if (rd->get_ray_traced_reflections().is_valid()) {
+					ss_flags |= SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR;
+					ss_flags &= ~uint32_t(SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR);
+				}
 			}
 		}
 		scene_state.ubo.ss_effects_flags = ss_flags;
@@ -2374,6 +2383,11 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		}
 	}
 
+	if (rb.is_valid()) {
+		// Only good for the opaque objects of this frame: compositor effects set it anew each time.
+		rb->set_ray_traced_lighting(RID(), RID());
+	}
+
 	{
 		if (ce_post_opaque_resolved_color) {
 			for (uint32_t v = 0; v < rb->get_view_count(); v++) {
@@ -3813,6 +3827,9 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u.binding = 27;
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		RID aot = rb.is_valid() && rb->has_texture(RB_SCOPE_SSAO, RB_FINAL) ? rb->get_texture(RB_SCOPE_SSAO, RB_FINAL) : RID();
+		if (rb.is_valid() && rb->get_ray_traced_visibility().is_valid()) {
+			aot = rb->get_ray_traced_visibility();
+		}
 		RID texture = aot.is_valid() ? aot : texture_storage->texture_rd_get_default(is_multiview ? RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
 		u.append_id(texture);
 		uniforms.push_back(u);
@@ -3918,6 +3935,9 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 				if (rb->has_texture(RB_SCOPE_SSR, RB_SSR)) {
 					ssr = rb->get_texture(RB_SCOPE_SSR, RB_SSR);
 				}
+			}
+			if (rb->get_ray_traced_reflections().is_valid()) {
+				ssr = rb->get_ray_traced_reflections();
 			}
 		}
 

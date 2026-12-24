@@ -2370,6 +2370,18 @@ void fragment_shader(in SceneData scene_data) {
 	direct_specular_light += specular_light_interp.rgb * f0;
 #endif
 
+	// How much of the directional (x) and of the positional (y) lights' light ray tracing found to reach here.
+	vec2 ray_traced_visibility = vec2(1.0);
+	bool use_ray_traced_visibility = bool(implementation_data.ss_effects_flags & SCREEN_SPACE_EFFECTS_FLAGS_USE_RAY_TRACED_VISIBILITY);
+	if (use_ray_traced_visibility) {
+		// In the same texture as the ambient occlusion.
+#ifdef USE_MULTIVIEW
+		ray_traced_visibility = textureLod(sampler2DArray(ao_buffer, SAMPLER_LINEAR_CLAMP), vec3(screen_uv, ViewIndex), 0.0).gb;
+#else
+		ray_traced_visibility = textureLod(sampler2D(ao_buffer, SAMPLER_LINEAR_CLAMP), screen_uv, 0.0).gb;
+#endif
+	}
+
 	{ // Directional light.
 
 		// Do shadow and lighting in two passes to reduce register pressure.
@@ -2422,7 +2434,11 @@ void fragment_shader(in SceneData scene_data) {
 
 				float shadow = 1.0;
 
-				if (directional_lights.data[i].shadow_opacity > 0.001) {
+				if (use_ray_traced_visibility) {
+					if (directional_lights.data[i].shadow_opacity > 0.001) {
+						shadow = ray_traced_visibility.x;
+					}
+				} else if (directional_lights.data[i].shadow_opacity > 0.001) {
 					float depth_z = -vertex.z;
 					vec3 light_dir = directional_lights.data[i].direction;
 					vec3 base_normal_bias = geo_normal * (1.0 - max(0.0, dot(light_dir, -geo_normal)));
@@ -2788,6 +2804,9 @@ void fragment_shader(in SceneData scene_data) {
 	}
 
 #ifndef USE_VERTEX_LIGHTING
+	vec3 diffuse_light_before_positional = diffuse_light;
+	vec3 specular_light_before_positional = direct_specular_light;
+
 	{ //omni lights
 
 		uint cluster_omni_offset = cluster_offset;
@@ -2969,6 +2988,11 @@ void fragment_shader(in SceneData scene_data) {
 						diffuse_light, direct_specular_light);
 			}
 		}
+	}
+
+	if (use_ray_traced_visibility) {
+		diffuse_light = mix(diffuse_light_before_positional, diffuse_light, ray_traced_visibility.y);
+		direct_specular_light = mix(specular_light_before_positional, direct_specular_light, ray_traced_visibility.y);
 	}
 #endif // !USE_VERTEX_LIGHTING
 #endif //!defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
