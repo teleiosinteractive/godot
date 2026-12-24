@@ -97,8 +97,10 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::ensure_fsr2(Rende
 }
 
 void RenderForwardClustered::RenderBufferDataForwardClustered::ensure_fsr3(RendererRD::FSR3Effect *p_effect) {
-	if (fsr3_context == nullptr) {
+	// Don't try again on every frame if it fails, only once the buffers are reconfigured.
+	if (fsr3_context == nullptr && !fsr3_context_failed) {
 		fsr3_context = p_effect->create_context(render_buffers->get_internal_size(), render_buffers->get_target_size());
+		fsr3_context_failed = fsr3_context == nullptr;
 	}
 }
 
@@ -146,6 +148,7 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::free_data() {
 		memdelete(fsr3_context);
 		fsr3_context = nullptr;
 	}
+	fsr3_context_failed = false;
 
 #ifdef METAL_MFXTEMPORAL_ENABLED
 	if (mfx_temporal_context) {
@@ -2334,11 +2337,13 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		RD::get_singleton()->draw_command_end_label();
 
 		if (using_motion_pass) {
-			if (scale_type == SCALE_MFX) {
+			if (scale_type == SCALE_MFX || scale_type == SCALE_FSR3) {
+				// These upscalers need valid motion vectors everywhere, so start from those of the camera's movement.
 				motion_vectors_store->process(rb,
 						p_render_data->scene_data->cam_projection, p_render_data->scene_data->cam_transform,
 						p_render_data->scene_data->prev_cam_projection, p_render_data->scene_data->prev_cam_transform);
 			} else {
+				// FSR 2 derives the camera's movement from depth where the motion vectors are left at this value.
 				Vector<Color> motion_vector_clear_colors;
 				motion_vector_clear_colors.push_back(Color(-1, -1, 0, 0));
 				RD::get_singleton()->draw_list_begin(rb_data->get_velocity_only_fb(), RD::DRAW_CLEAR_ALL, motion_vector_clear_colors);
@@ -2582,9 +2587,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		if (scale_type == SCALE_FSR3) {
 			rb_data->ensure_fsr3(fsr3_effect);
 			if (rb_data->get_fsr3_context() != nullptr) {
-				RID exposure;
-				if (RSG::camera_attributes->camera_attributes_uses_auto_exposure(p_render_data->camera_attributes)) {
-					exposure = luminance->get_current_luminance_buffer(rb);
+				const bool use_reactive_mask = rb_data->get_fsr3_context()->uses_reactive_mask;
+				if (use_reactive_mask && !rb->has_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_FSR3_REACTIVE)) {
+					rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_FSR3_REACTIVE, RD::DATA_FORMAT_R8_UNORM, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT);
 				}
 
 				RD::get_singleton()->draw_command_begin_label("FSR3");
@@ -2603,7 +2608,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 					params.color = rb->get_internal_texture(v);
 					params.depth = rb->get_depth_texture(v);
 					params.velocity = rb->get_velocity_buffer(false, v);
-					params.exposure = exposure;
+					if (use_reactive_mask) {
+						params.reactive = rb->get_texture_slice(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_FSR3_REACTIVE, v, 0);
+						fsr3_effect->make_reactive_mask(params.color, params.reactive, params.internal_size);
+					}
 					params.output = rb->get_upscaled_texture(v);
 					params.z_near = p_render_data->scene_data->z_near;
 					params.z_far = p_render_data->scene_data->z_far;
@@ -5447,8 +5455,8 @@ RenderForwardClustered::RenderForwardClustered() {
 	fsr2_effect = memnew(RendererRD::FSR2Effect);
 	fsr3_effect = memnew(RendererRD::FSR3Effect);
 	ss_effects = memnew(RendererRD::SSEffects);
-#ifdef METAL_MFXTEMPORAL_ENABLED
 	motion_vectors_store = memnew(RendererRD::MotionVectorsStore);
+#ifdef METAL_MFXTEMPORAL_ENABLED
 	mfx_temporal_effect = memnew(RendererRD::MFXTemporalEffect);
 #endif
 }
@@ -5479,12 +5487,12 @@ RenderForwardClustered::~RenderForwardClustered() {
 		memdelete(mfx_temporal_effect);
 		mfx_temporal_effect = nullptr;
 	}
+#endif
 
 	if (motion_vectors_store) {
 		memdelete(motion_vectors_store);
 		motion_vectors_store = nullptr;
 	}
-#endif
 
 	RD::get_singleton()->free_rid(shadow_sampler);
 	RSG::light_storage->directional_shadow_atlas_set_size(0);

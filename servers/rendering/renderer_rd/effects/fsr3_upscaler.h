@@ -12,6 +12,7 @@
 #include "core/math/vector2i.h"
 #include "core/string/ustring.h"
 #include "core/templates/rid.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fsr3_reactive_mask.glsl.gen.h"
 
 namespace RendererRD {
 
@@ -22,12 +23,19 @@ public:
 	Size2i target_size;
 	String provider_version;
 	uint64_t provider_version_id = 0;
+	bool uses_reactive_mask = true;
 	bool first_frame = true;
 
 	~FSR3Context();
 };
 
 class FSR3Effect {
+	struct ReactiveMask {
+		Fsr3ReactiveMaskShaderRD shader;
+		RID shader_version;
+		RID pipeline;
+	} reactive_mask;
+
 public:
 	struct Parameters {
 		FSR3Context *context = nullptr;
@@ -36,8 +44,8 @@ public:
 		float sharpness = 0.0f;
 		RID color;
 		RID depth;
-		RID velocity;
-		RID exposure;
+		RID velocity; // Must be valid for every pixel: unlike Godot's FSR 2, AMD's DLL doesn't derive missing vectors from depth.
+		RID reactive; // Optional, see make_reactive_mask().
 		RID output;
 		float z_near = 0.0f;
 		float z_far = 0.0f;
@@ -54,6 +62,9 @@ public:
 	static String get_active_version();
 
 	FSR3Context *create_context(Size2i p_internal_size, Size2i p_target_size);
+	// Writes a mask of the alpha-blended parts of p_color to p_mask (R8 UNORM). AMD's DLL makes its own view of a
+	// texture's image, so it can't be given a swizzled view of the color texture as FSR 2 is.
+	void make_reactive_mask(RID p_color, RID p_mask, Size2i p_size);
 	void upscale(const Parameters &p_params);
 };
 

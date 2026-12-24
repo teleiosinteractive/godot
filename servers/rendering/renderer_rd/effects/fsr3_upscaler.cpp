@@ -8,15 +8,15 @@
 
 #include "fsr3_upscaler.h"
 
-#include "core/config/project_settings.h"
-#include "core/io/file_access.h"
 #include "core/math/math_funcs.h"
-#include "core/os/os.h"
 #include "servers/rendering/rendering_device.h"
 
 #if defined(VULKAN_ENABLED) && defined(WINDOWS_ENABLED)
 
+#include "drivers/vulkan/fidelityfx_vulkan.h"
 #include "drivers/vulkan/rendering_device_driver_vulkan.h"
+#include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
+#include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
 
 #include <api/include/ffx_api.h>
 #include <api/include/ffx_api_types.h>
@@ -27,70 +27,10 @@ using namespace RendererRD;
 
 namespace {
 
-struct FfxApiDispatchTable {
-	void *library = nullptr;
-	PfnFfxCreateContext CreateContext = nullptr;
-	PfnFfxDestroyContext DestroyContext = nullptr;
-	PfnFfxConfigure Configure = nullptr;
-	PfnFfxQuery Query = nullptr;
-	PfnFfxDispatch Dispatch = nullptr;
-	bool load_attempted = false;
-	bool loaded = false;
-};
-
-static FfxApiDispatchTable g_ffx;
-static String g_active_version;
-
-static bool ensure_ffx_loaded() {
-	if (g_ffx.load_attempted) {
-		return g_ffx.loaded;
-	}
-	g_ffx.load_attempted = true;
-
-	Vector<String> candidates;
-	String exe_dir = OS::get_singleton()->get_executable_path().get_base_dir();
-	if (!exe_dir.is_empty()) {
-		candidates.push_back(exe_dir.path_join("amd_fidelityfx_loader_vk.dll"));
-	}
-	if (ProjectSettings::get_singleton() != nullptr) {
-		String proj_dll = ProjectSettings::get_singleton()->globalize_path("res://bin/fsr3/windows/amd_fidelityfx_loader_vk.dll");
-		if (!proj_dll.is_empty() && FileAccess::exists(proj_dll)) {
-			candidates.push_back(proj_dll);
-		}
-	}
-	candidates.push_back("amd_fidelityfx_loader_vk.dll");
-
-	for (const String &path : candidates) {
-		void *lib = nullptr;
-		if (OS::get_singleton()->open_dynamic_library(path, lib) != OK || lib == nullptr) {
-			continue;
-		}
-		void *s_create = nullptr;
-		void *s_destroy = nullptr;
-		void *s_configure = nullptr;
-		void *s_query = nullptr;
-		void *s_dispatch = nullptr;
-		if (OS::get_singleton()->get_dynamic_library_symbol_handle(lib, "ffxCreateContext", s_create, true) == OK &&
-				OS::get_singleton()->get_dynamic_library_symbol_handle(lib, "ffxDestroyContext", s_destroy, true) == OK &&
-				OS::get_singleton()->get_dynamic_library_symbol_handle(lib, "ffxConfigure", s_configure, true) == OK &&
-				OS::get_singleton()->get_dynamic_library_symbol_handle(lib, "ffxQuery", s_query, true) == OK &&
-				OS::get_singleton()->get_dynamic_library_symbol_handle(lib, "ffxDispatch", s_dispatch, true) == OK &&
-				s_create != nullptr && s_destroy != nullptr && s_query != nullptr && s_dispatch != nullptr) {
-			g_ffx.library = lib;
-			g_ffx.CreateContext = reinterpret_cast<PfnFfxCreateContext>(s_create);
-			g_ffx.DestroyContext = reinterpret_cast<PfnFfxDestroyContext>(s_destroy);
-			g_ffx.Configure = reinterpret_cast<PfnFfxConfigure>(s_configure);
-			g_ffx.Query = reinterpret_cast<PfnFfxQuery>(s_query);
-			g_ffx.Dispatch = reinterpret_cast<PfnFfxDispatch>(s_dispatch);
-			g_ffx.loaded = true;
-			print_verbose("FSR3: Loaded FidelityFX Vulkan loader from: " + path);
-			return true;
-		}
-		OS::get_singleton()->close_dynamic_library(lib);
-	}
-
-	return false;
-}
+// Version of the last context created. It's what's really in use, which a driver override can make differ from
+// the default one. Written by the rendering thread and read by any.
+static BinaryMutex active_version_mutex;
+static String active_version;
 
 static RenderingDeviceDriverVulkan *get_vk_driver() {
 	RenderingDevice *rd = RD::get_singleton();
@@ -121,7 +61,7 @@ struct FSR3CallbackArgs {
 	FfxApiResource color = {};
 	FfxApiResource depth = {};
 	FfxApiResource velocity = {};
-	FfxApiResource exposure = {};
+	FfxApiResource reactive = {};
 	FfxApiResource output = {};
 	Size2i internal_size;
 	Size2i target_size;
@@ -173,7 +113,8 @@ static void fsr3_driver_callback(RDD *p_driver, RDD::CommandBufferID p_command_b
 	if (args == nullptr) {
 		return;
 	}
-	if (args->context == nullptr || args->context->ffx_ctx == nullptr || !g_ffx.loaded) {
+	const FidelityFXVulkan *ffx = FidelityFXVulkan::get();
+	if (args->context == nullptr || args->context->ffx_ctx == nullptr || ffx == nullptr) {
 		memdelete(args);
 		return;
 	}
@@ -193,9 +134,7 @@ static void fsr3_driver_callback(RDD *p_driver, RDD::CommandBufferID p_command_b
 	dispatch.color = args->color;
 	dispatch.depth = args->depth;
 	dispatch.motionVectors = args->velocity;
-	if (args->exposure.resource != nullptr) {
-		dispatch.exposure = args->exposure;
-	}
+	dispatch.reactive = args->reactive; // Optional.
 	dispatch.output = args->output;
 
 	dispatch.jitterOffset.x = args->jitter.x;
@@ -218,7 +157,7 @@ static void fsr3_driver_callback(RDD *p_driver, RDD::CommandBufferID p_command_b
 	dispatch.flags = 0;
 
 	ffxContext ctx = args->context->ffx_ctx;
-	ffxReturnCode_t rc = g_ffx.Dispatch(&ctx, &dispatch.header);
+	ffxReturnCode_t rc = ffx->Dispatch(&ctx, &dispatch.header);
 	if (rc != FFX_API_RETURN_OK) {
 		ERR_PRINT_ONCE(vformat("FSR3: ffxDispatch failed with code %d.", int(rc)));
 	}
@@ -229,7 +168,8 @@ static void fsr3_driver_callback(RDD *p_driver, RDD::CommandBufferID p_command_b
 } // namespace
 
 FSR3Context::~FSR3Context() {
-	if (ffx_ctx != nullptr && g_ffx.loaded && g_ffx.DestroyContext != nullptr) {
+	const FidelityFXVulkan *ffx = FidelityFXVulkan::get();
+	if (ffx_ctx != nullptr && ffx != nullptr) {
 		RenderingDeviceDriverVulkan *vk = get_vk_driver();
 		if (vk != nullptr && vk->get_vk_device() != VK_NULL_HANDLE) {
 			PFN_vkGetDeviceProcAddr get_proc = vk->get_vk_device_proc_addr();
@@ -240,7 +180,7 @@ FSR3Context::~FSR3Context() {
 				}
 			}
 		}
-		g_ffx.DestroyContext(&ffx_ctx, nullptr);
+		ffx->DestroyContext(&ffx_ctx, nullptr);
 		ffx_ctx = nullptr;
 	}
 }
@@ -249,50 +189,25 @@ FSR3Effect::FSR3Effect() {
 }
 
 FSR3Effect::~FSR3Effect() {
+	if (reactive_mask.shader_version.is_valid()) {
+		reactive_mask.shader.version_free(reactive_mask.shader_version);
+	}
 }
 
 bool FSR3Effect::is_supported() {
 	RenderingDevice *rd = RD::get_singleton();
-	if (rd == nullptr || !rd->has_feature(RD::SUPPORTS_FSR3_UPSCALER)) {
-		return false;
-	}
-	return ensure_ffx_loaded() && get_vk_driver() != nullptr;
+	return rd != nullptr && rd->has_feature(RD::SUPPORTS_FSR3_UPSCALER) && get_vk_driver() != nullptr;
 }
 
 String FSR3Effect::get_active_version() {
-	if (!g_active_version.is_empty()) {
-		return g_active_version;
-	}
-	if (!is_supported()) {
-		return String();
-	}
-	RenderingDeviceDriverVulkan *vk = get_vk_driver();
-	if (vk == nullptr) {
-		return String();
-	}
-	VkDeviceContext dev_ctx = {};
-	dev_ctx.vkDevice = vk->get_vk_device();
-	dev_ctx.vkPhysicalDevice = vk->get_vk_physical_device();
-	dev_ctx.vkDeviceProcAddr = vk->get_vk_device_proc_addr();
-
-	ffxQueryDescGetVersions q = {};
-	q.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS;
-	q.createDescType = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
-	q.device = &dev_ctx;
-	uint64_t count = 0;
-	q.outputCount = &count;
-	if (g_ffx.Query(nullptr, &q.header) == FFX_API_RETURN_OK && count > 0) {
-		LocalVector<uint64_t> ids;
-		LocalVector<const char *> names;
-		ids.resize(count);
-		names.resize(count);
-		q.versionIds = ids.ptr();
-		q.versionNames = names.ptr();
-		if (g_ffx.Query(nullptr, &q.header) == FFX_API_RETURN_OK && count > 0 && names[0] != nullptr) {
-			return String::utf8(names[0]);
+	{
+		MutexLock lock(active_version_mutex);
+		if (!active_version.is_empty()) {
+			return active_version;
 		}
 	}
-	return String();
+	RenderingDeviceDriverVulkan *vk = get_vk_driver();
+	return vk != nullptr ? vk->get_fsr3_upscaler_version() : String();
 }
 
 FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_size) {
@@ -302,6 +217,8 @@ FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_
 
 	RenderingDeviceDriverVulkan *vk = get_vk_driver();
 	ERR_FAIL_NULL_V(vk, nullptr);
+	const FidelityFXVulkan *ffx = FidelityFXVulkan::get();
+	ERR_FAIL_NULL_V(ffx, nullptr);
 
 	VkDeviceContext dev_ctx = {};
 	dev_ctx.vkDevice = vk->get_vk_device();
@@ -332,9 +249,9 @@ FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_
 	create_desc.fpMessage = ffx_message_callback;
 
 	ffxContext ffx_ctx = nullptr;
-	ffxReturnCode_t rc = g_ffx.CreateContext(&ffx_ctx, &create_desc.header, nullptr);
+	ffxReturnCode_t rc = ffx->CreateContext(&ffx_ctx, &create_desc.header, nullptr);
 	if (rc != FFX_API_RETURN_OK || ffx_ctx == nullptr) {
-		ERR_PRINT(vformat("FSR3: ffxCreateContext failed with code %d (render %dx%d -> target %dx%d).",
+		ERR_PRINT(vformat("FSR3: ffxCreateContext failed with code %d (render %dx%d -> target %dx%d). Falling back to FSR 2.",
 				int(rc), p_internal_size.width, p_internal_size.height, p_target_size.width, p_target_size.height));
 		return nullptr;
 	}
@@ -347,16 +264,62 @@ FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_
 
 	ffxQueryGetProviderVersion prov_ver = {};
 	prov_ver.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
-	if (g_ffx.Query(&ffx_ctx, &prov_ver.header) == FFX_API_RETURN_OK && prov_ver.versionName != nullptr) {
+	if (ffx->Query(&ffx_ctx, &prov_ver.header) == FFX_API_RETURN_OK && prov_ver.versionName != nullptr) {
 		context->provider_version = String::utf8(prov_ver.versionName);
 		context->provider_version_id = prov_ver.versionId;
-		g_active_version = context->provider_version;
+		{
+			MutexLock lock(active_version_mutex);
+			active_version = context->provider_version;
+		}
 		print_verbose(vformat("FSR3: Created upscaler context %dx%d -> %dx%d using provider %s (0x%x).",
 				p_internal_size.width, p_internal_size.height, p_target_size.width, p_target_size.height,
 				context->provider_version, context->provider_version_id));
 	}
 
+	// FSR 4 has no use for a reactive mask, so don't spend time making one for it. Providers that don't know this
+	// query are given one, as it's always allowed.
+	uint64_t required_resources = 0;
+	uint64_t optional_resources = 0;
+	ffxQueryDescUpscaleGetResourceRequirements requirements = {};
+	requirements.header.type = FFX_API_QUERY_DESC_TYPE_UPSCALE_GET_RESOURCE_REQUIREMENTS;
+	if (ffx->Query(&ffx_ctx, &requirements.header) == FFX_API_RETURN_OK) {
+		required_resources = requirements.required_resources;
+		optional_resources = requirements.optional_resources;
+		context->uses_reactive_mask = ((required_resources | optional_resources) & FFX_API_QUERY_RESOURCE_INPUT_REACTIVEMASK) != 0;
+	}
+	print_verbose(vformat("FSR3: Reactive mask %s (resources required 0x%x, optional 0x%x).",
+			context->uses_reactive_mask ? "used" : "not used", required_resources, optional_resources));
+
 	return context;
+}
+
+void FSR3Effect::make_reactive_mask(RID p_color, RID p_mask, Size2i p_size) {
+	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+	ERR_FAIL_NULL(uniform_set_cache);
+	MaterialStorage *material_storage = MaterialStorage::get_singleton();
+	ERR_FAIL_NULL(material_storage);
+
+	if (reactive_mask.shader_version.is_null()) {
+		// Compiled when first needed, as most runs never do.
+		Vector<String> modes;
+		modes.push_back("");
+		reactive_mask.shader.initialize(modes);
+		reactive_mask.shader_version = reactive_mask.shader.version_create();
+		reactive_mask.pipeline = RD::get_singleton()->compute_pipeline_create(reactive_mask.shader.version_get_shader(reactive_mask.shader_version, 0));
+	}
+
+	RID shader = reactive_mask.shader.version_get_shader(reactive_mask.shader_version, 0);
+	ERR_FAIL_COND(shader.is_null());
+
+	RID default_sampler = material_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_NEAREST, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	RD::Uniform u_color(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ default_sampler, p_color }));
+	RD::Uniform u_mask(RD::UNIFORM_TYPE_IMAGE, 1, p_mask);
+
+	RD::ComputeListID compute_list = RD::get_singleton()->compute_list_begin();
+	RD::get_singleton()->compute_list_bind_compute_pipeline(compute_list, reactive_mask.pipeline);
+	RD::get_singleton()->compute_list_bind_uniform_set(compute_list, uniform_set_cache->get_cache(shader, 0, u_color, u_mask), 0);
+	RD::get_singleton()->compute_list_dispatch_threads(compute_list, p_size.width, p_size.height, 1);
+	RD::get_singleton()->compute_list_end();
 }
 
 void FSR3Effect::upscale(const Parameters &p_params) {
@@ -371,9 +334,7 @@ void FSR3Effect::upscale(const Parameters &p_params) {
 	args->color = make_vk_resource_from_rid(rd, p_params.color, FFX_API_RESOURCE_STATE_COMPUTE_READ);
 	args->depth = make_vk_resource_from_rid(rd, p_params.depth, FFX_API_RESOURCE_STATE_COMPUTE_READ);
 	args->velocity = make_vk_resource_from_rid(rd, p_params.velocity, FFX_API_RESOURCE_STATE_COMPUTE_READ);
-	if (p_params.exposure.is_valid()) {
-		args->exposure = make_vk_resource_from_rid(rd, p_params.exposure, FFX_API_RESOURCE_STATE_COMPUTE_READ);
-	}
+	args->reactive = make_vk_resource_from_rid(rd, p_params.reactive, FFX_API_RESOURCE_STATE_COMPUTE_READ);
 	args->output = make_vk_resource_from_rid(rd, p_params.output, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS, FFX_API_RESOURCE_USAGE_UAV);
 	args->internal_size = p_params.internal_size;
 	args->target_size = p_params.target_size;
@@ -395,9 +356,9 @@ void FSR3Effect::upscale(const Parameters &p_params) {
 	res[2].usage = RD::CALLBACK_RESOURCE_USAGE_TEXTURE_SAMPLE;
 	res[3].rid = p_params.output;
 	res[3].usage = RD::CALLBACK_RESOURCE_USAGE_STORAGE_IMAGE_READ_WRITE;
-	res[4].rid = p_params.exposure;
+	res[4].rid = p_params.reactive;
 	res[4].usage = RD::CALLBACK_RESOURCE_USAGE_TEXTURE_SAMPLE;
-	uint32_t res_count = p_params.exposure.is_valid() ? 5 : 4;
+	uint32_t res_count = p_params.reactive.is_valid() ? 5 : 4;
 
 	Error err = rd->driver_callback_add(fsr3_driver_callback, args, VectorView<RD::CallbackResource>(res, res_count));
 	if (err != OK) {
@@ -415,6 +376,7 @@ FSR3Effect::~FSR3Effect() {}
 bool FSR3Effect::is_supported() { return false; }
 String FSR3Effect::get_active_version() { return String(); }
 FSR3Context *FSR3Effect::create_context(Size2i, Size2i) { return nullptr; }
+void FSR3Effect::make_reactive_mask(RID, RID, Size2i) {}
 void FSR3Effect::upscale(const Parameters &) {}
 
 #endif // defined(VULKAN_ENABLED) && defined(WINDOWS_ENABLED)

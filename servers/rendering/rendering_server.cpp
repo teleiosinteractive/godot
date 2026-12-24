@@ -3780,7 +3780,7 @@ void RenderingServer::init() {
 		String mode_hints_metal;
 		{
 			Vector<String> mode_hints_arr = { "Nearest (Fastest):5", "Bilinear (Fastest):0", "FSR 1.0 (Fast):1", "FSR 2.2 (Slow):2" };
-			mode_hints = String(",").join(mode_hints_arr);
+			mode_hints = String(",").join(mode_hints_arr) + ",FSR 3.1 (Vulkan):6";
 
 			mode_hints_arr.push_back("MetalFX (Spatial - Fast):3");
 			mode_hints_arr.push_back("MetalFX (Temporal - Slow):4");

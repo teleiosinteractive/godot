@@ -173,6 +173,11 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
 					scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_FSR2;
 					WARN_PRINT_ONCE("FSR 3 upscaling is not supported by the current renderer or runtime DLLs. Falling back to FSR 2 scaling.");
 					scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+				} else if (p_viewport->view_count > 1) {
+					// A context holds the history of a single view, and the DLL doesn't know about texture layers.
+					scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_FSR2;
+					WARN_PRINT_ONCE("FSR 3 upscaling does not support multiple views (XR). Falling back to FSR 2 scaling.");
+					scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
 				} else if (msaa_3d != RSE::VIEWPORT_MSAA_DISABLED) {
 					WARN_PRINT_ONCE("FSR 3 temporal upscaling does not support 3D MSAA. Disabling 3D MSAA internally.");
 					msaa_3d = RSE::VIEWPORT_MSAA_DISABLED;

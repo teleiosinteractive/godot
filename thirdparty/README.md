@@ -50,6 +50,23 @@ Patches:
 - `0005-missing-force16-includes.patch` ([GH-125150](https://github.com/godotengine/godot/pull/125150))
 
 
+## amd-fsr3
+
+- Upstream: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK
+- Version: 2.4.0 (7539ae8b6568ad29ed78a753404351daf3b5cca7, 2026)
+- License: MIT
+
+Files extracted from upstream source:
+
+- `api/include/ffx_api.h`, `api/include/ffx_api_loader.h` and `api/include/ffx_api_types.h` from `Kits/FidelityFX`
+- `api/include/vk/ffx_api_vk.h` and `upscalers/include/ffx_upscale.h` from `Kits/FidelityFX`
+- `LICENSE.txt` is taken from the header comments
+
+These are only the headers of the API. The DLLs that implement it (`amd_fidelityfx_loader_vk.dll` and
+`amd_fidelityfx_upscaler_vk.dll`) are loaded at runtime and aren't included here, as they have a license of their own
+(`Kits/FidelityFX/docs/license.md`), which must be distributed with them.
+
+
 ## angle
 
 - Upstream: https://chromium.googlesource.com/angle/angle/

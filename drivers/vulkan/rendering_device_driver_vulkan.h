@@ -174,8 +174,9 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
 	bool cooperative_matrix_support = false;
 	bool shader_float8_support = false;
 	bool shader_float8_cooperative_matrix_support = false;
-	bool fsr3_upscaler_checked = false;
-	bool fsr3_upscaler_supported = false;
+	BinaryMutex fsr3_upscaler_version_mutex;
+	bool fsr3_upscaler_version_checked = false;
+	String fsr3_upscaler_version;
 	bool pipeline_cache_control_support = false;
 	bool device_fault_support = false;
 	bool framebuffer_depth_resolve = false;
@@ -826,6 +827,7 @@ public:
 	VkDevice get_vk_device() const { return vk_device; }
 	VkPhysicalDevice get_vk_physical_device() const { return physical_device; }
 	PFN_vkGetDeviceProcAddr get_vk_device_proc_addr() const;
+	String get_fsr3_upscaler_version(); // Empty if there's no usable FSR 3.1 / FSR 4 upscaler.
 	VkCommandBuffer get_vk_command_buffer(CommandBufferID p_cmd_buffer) const;
 	bool get_vk_texture_info(TextureID p_texture, VkImage &r_image, VkImageCreateInfo &r_create_info) const;
 

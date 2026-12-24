@@ -1669,6 +1669,12 @@
 				Returns the time taken to setup rendering on the CPU in milliseconds. This value is shared across all viewports and does [i]not[/i] require [method viewport_set_measure_render_time] to be enabled on a viewport to be queried. See also [method viewport_get_measured_render_time_cpu].
 			</description>
 		</method>
+		<method name="get_fsr3_upscaler_version" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the version of the AMD FidelityFX Super Resolution upscaler used by [constant VIEWPORT_SCALING_3D_MODE_FSR3], such as [code]"3.1.6"[/code] or [code]"4.1.2"[/code]. It depends on the GPU. Returns an empty string if that mode is not supported.
+			</description>
+		</method>
 		<method name="get_rendering_device" qualifiers="const">
 			<return type="RenderingDevice" />
 			<description>
@@ -4230,6 +4236,13 @@
 				Detaches a viewport from a canvas.
 			</description>
 		</method>
+		<method name="viewport_reset_temporal_upscaler">
+			<return type="void" />
+			<param index="0" name="viewport" type="RID" />
+			<description>
+				Makes the viewport's temporal upscaler forget the previous frames when the next one is drawn. Equivalent to [method Viewport.reset_temporal_upscaler].
+			</description>
+		</method>
 		<method name="viewport_set_active">
 			<return type="void" />
 			<param index="0" name="viewport" type="RID" />
@@ -5435,7 +5448,12 @@
 			Use nearest-neighbor filtering for the viewport's 3D buffer. This looks crisper than [constant VIEWPORT_SCALING_3D_MODE_BILINEAR] and has no additional rendering cost. The amount of scaling can be set using [member Viewport.scaling_3d_scale]. Values greater than [code]1.0[/code] are not supported and bilinear downsampling will be used instead. A value of [code]1.0[/code] disables scaling.
 			[b]Note:[/b] When using the [b]Nearest[/b] scaling mode, to avoid uneven pixel scaling, it's highly recommended to use a value equal to an integer divisor with a dividend of [code]1[/code]. For example, it's best to use a scale of [code]0.5[/code] (1/2), [code]0.3333[/code] (1/3), [code]0.25[/code] (1/4), [code]0.2[/code] (1/5), and so on.
 		</constant>
-		<constant name="VIEWPORT_SCALING_3D_MODE_MAX" value="6" enum="ViewportScaling3DMode">
+		<constant name="VIEWPORT_SCALING_3D_MODE_FSR3" value="6" enum="ViewportScaling3DMode">
+			Use AMD FidelityFX Super Resolution 3.1 upscaling for the viewport's 3D buffer, or FSR 4 on GPUs that support it. The amount of scaling can be set using [member Viewport.scaling_3d_scale]. Values less than [code]1.0[/code] will result in the viewport being upscaled using FSR. Values greater than [code]1.0[/code] are not supported and bilinear downsampling will be used instead. A value of [code]1.0[/code] will use FSR at native resolution as a TAA solution.
+			[b]Note:[/b] Only supported on Windows with the Forward+ renderer and the Vulkan rendering driver, and only if AMD's [code]amd_fidelityfx_loader_vk.dll[/code] and [code]amd_fidelityfx_upscaler_vk.dll[/code] are next to the executable. Otherwise, [constant VIEWPORT_SCALING_3D_MODE_FSR2] is used instead. Use [method RenderingDevice.has_feature] with [constant RenderingDevice.SUPPORTS_FSR3_UPSCALER] to check for support.
+			[b]Note:[/b] 3D MSAA is disabled while this mode is in use. XR is not supported and uses [constant VIEWPORT_SCALING_3D_MODE_FSR2] instead.
+		</constant>
+		<constant name="VIEWPORT_SCALING_3D_MODE_MAX" value="7" enum="ViewportScaling3DMode">
 			Represents the size of the [enum ViewportScaling3DMode] enum.
 		</constant>
 		<constant name="VIEWPORT_UPDATE_DISABLED" value="0" enum="ViewportUpdateMode">

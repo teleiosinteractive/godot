@@ -32,9 +32,9 @@
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
-#include "core/io/file_access.h"
 #include "core/os/os.h"
 #include "core/templates/fixed_vector.h"
+#include "drivers/vulkan/fidelityfx_vulkan.h"
 #include "drivers/vulkan/vulkan_hooks.h"
 
 #include <thirdparty/misc/smolv.h>
@@ -7637,43 +7637,8 @@ bool RenderingDeviceDriverVulkan::has_feature(Features p_feature) {
 #endif // defined(WINDOWS_ENABLED)
 		case SUPPORTS_GPU_MAPPABLE_BUFFER:
 			return device_local_host_visible_host_coherent_memory_support;
-		case SUPPORTS_FSR3_UPSCALER: {
-#if defined(WINDOWS_ENABLED)
-			if (!fsr3_upscaler_checked) {
-				fsr3_upscaler_checked = true;
-				if (physical_device_properties.apiVersion >= VK_API_VERSION_1_2) {
-					Vector<String> candidates;
-					String exe_dir = OS::get_singleton()->get_executable_path().get_base_dir();
-					if (!exe_dir.is_empty()) {
-						candidates.push_back(exe_dir.path_join("amd_fidelityfx_loader_vk.dll"));
-					}
-					if (ProjectSettings::get_singleton() != nullptr) {
-						String proj_dll = ProjectSettings::get_singleton()->globalize_path("res://bin/fsr3/windows/amd_fidelityfx_loader_vk.dll");
-						if (!proj_dll.is_empty() && FileAccess::exists(proj_dll)) {
-							candidates.push_back(proj_dll);
-						}
-					}
-					candidates.push_back("amd_fidelityfx_loader_vk.dll");
-					for (const String &path : candidates) {
-						void *lib = nullptr;
-						if (OS::get_singleton()->open_dynamic_library(path, lib) == OK && lib != nullptr) {
-							void *sym = nullptr;
-							if (OS::get_singleton()->get_dynamic_library_symbol_handle(lib, "ffxCreateContext", sym, true) == OK && sym != nullptr) {
-								fsr3_upscaler_supported = true;
-							}
-							OS::get_singleton()->close_dynamic_library(lib);
-							if (fsr3_upscaler_supported) {
-								break;
-							}
-						}
-					}
-				}
-			}
-			return fsr3_upscaler_supported;
-#else
-			return false;
-#endif
-		}
+		case SUPPORTS_FSR3_UPSCALER:
+			return !get_fsr3_upscaler_version().is_empty();
 		default:
 			return false;
 	}
@@ -7721,6 +7686,22 @@ bool RenderingDeviceDriverVulkan::is_composite_alpha_supported(CommandQueueID p_
 
 RenderingDeviceDriver::DriverWorkarounds RenderingDeviceDriverVulkan::get_driver_workarounds() const {
 	return driver_workarounds;
+}
+
+String RenderingDeviceDriverVulkan::get_fsr3_upscaler_version() {
+#if defined(WINDOWS_ENABLED)
+	// Asked for by both the main and the rendering threads.
+	MutexLock lock(fsr3_upscaler_version_mutex);
+	if (!fsr3_upscaler_version_checked) {
+		fsr3_upscaler_version_checked = true;
+		if (physical_device_properties.apiVersion >= VK_API_VERSION_1_2) {
+			fsr3_upscaler_version = FidelityFXVulkan::query_upscaler_version(vk_device, physical_device, get_vk_device_proc_addr());
+		}
+	}
+	return fsr3_upscaler_version;
+#else
+	return String();
+#endif
 }
 
 PFN_vkGetDeviceProcAddr RenderingDeviceDriverVulkan::get_vk_device_proc_addr() const {
