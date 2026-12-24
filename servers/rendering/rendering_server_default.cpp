@@ -38,6 +38,9 @@
 #include "servers/rendering/renderer_scene_cull.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/rendering_server_globals.h"
+#ifdef RD_ENABLED
+#include "servers/rendering/renderer_rd/effects/fsr3_upscaler.h"
+#endif
 
 #ifndef XR_DISABLED
 #include "servers/xr/xr_server.h"
@@ -474,4 +477,12 @@ RenderingServerDefault::RenderingServerDefault(bool p_create_thread) {
 }
 
 RenderingServerDefault::~RenderingServerDefault() {
+}
+
+String RenderingServerDefault::get_fsr3_upscaler_version() const {
+#ifdef RD_ENABLED
+	return RendererRD::FSR3Effect::get_active_version();
+#else
+	return String();
+#endif
 }

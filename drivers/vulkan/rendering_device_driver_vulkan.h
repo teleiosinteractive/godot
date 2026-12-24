@@ -165,6 +165,17 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
 	AccelerationStructureCapabilities acceleration_structure_capabilities;
 	bool ray_query_support = false;
 	RaytracingCapabilities raytracing_capabilities;
+	bool storage_buffer_8bit_access_support = false;
+	bool uniform_and_storage_buffer_8bit_access_support = false;
+	bool storage_push_constant_8_support = false;
+	bool shader_subgroup_extended_types_support = false;
+	bool subgroup_size_control_feature_support = false;
+	bool compute_full_subgroups_support = false;
+	bool cooperative_matrix_support = false;
+	bool shader_float8_support = false;
+	bool shader_float8_cooperative_matrix_support = false;
+	bool fsr3_upscaler_checked = false;
+	bool fsr3_upscaler_supported = false;
 	bool pipeline_cache_control_support = false;
 	bool device_fault_support = false;
 	bool framebuffer_depth_resolve = false;
@@ -810,6 +821,13 @@ public:
 	virtual bool is_composite_alpha_supported(CommandQueueID p_queue) const override final;
 
 	virtual DriverWorkarounds get_driver_workarounds() const override final;
+
+	// Native Vulkan accessors for FidelityFX SDK (FSR 3.1 / FSR 4) integration.
+	VkDevice get_vk_device() const { return vk_device; }
+	VkPhysicalDevice get_vk_physical_device() const { return physical_device; }
+	PFN_vkGetDeviceProcAddr get_vk_device_proc_addr() const;
+	VkCommandBuffer get_vk_command_buffer(CommandBufferID p_cmd_buffer) const;
+	bool get_vk_texture_info(TextureID p_texture, VkImage &r_image, VkImageCreateInfo &r_create_info) const;
 
 private:
 	/*********************/

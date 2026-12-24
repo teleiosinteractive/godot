@@ -11,6 +11,12 @@ env_effects = env.Clone()
 if env["metal"]:
     env_effects.Prepend(CPPPATH=["#thirdparty/metal-cpp"])
 
+# AMD FidelityFX SDK (FSR 3.1 / FSR 4) headers for Vulkan
+if env["vulkan"]:
+    env_effects.Prepend(CPPPATH=["#thirdparty/amd-fsr3", "#thirdparty/vulkan", "#thirdparty/vulkan/include"])
+    if env["use_volk"]:
+        env_effects.Prepend(CPPPATH=["#thirdparty/volk"])
+
 # Thirdparty source files
 
 thirdparty_obj = []
