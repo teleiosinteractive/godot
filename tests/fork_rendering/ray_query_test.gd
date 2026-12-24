@@ -33,7 +33,7 @@ func _run() -> void:
 		check(results.size() == 3, "the scene was built and traced three times")
 		for turn in results.size():
 			var hits: PackedFloat32Array = results[turn]
-			var up := float(turn) # The second square is a metre higher each time.
+			var up := float(turn) # The second square is a meter higher each time.
 			check(near(hits[0], 10.0, 0.001) and hits[1] == 0.0 and hits[2] == 7.0, "a ray meets the first square (%s)" % hits.slice(0, 4))
 			check(near(hits[4], 10.0 - up, 0.001) and hits[5] == 1.0 and hits[6] == 8.0, "and the second where it is now (%s)" % hits.slice(4, 8))
 			check(hits[8] == -1.0, "passes by where nothing is")
@@ -126,4 +126,4 @@ func _sky() -> void:
 		var up := seen.get_pixel(16, 0)
 		var down := seen.get_pixel(16, 15)
 		check(near(up.b, 0.5, 0.15) and up.r < 0.15 and near(down.r, 0.5, 0.15) and down.b < 0.15,
-			"the sky's %s has its colours, energy and right way up (%s, %s)" % [what, up, down])
+			"the sky's %s has its colors, energy and right way up (%s, %s)" % [what, up, down])

@@ -4,7 +4,7 @@ extends "res://base.gd"
 
 const SCALE := 0.5
 const PAN := 40 # Frames.
-const STEP := 0.043 # Metres a frame, sideways: about three pixels, never a whole number of them.
+const STEP := 0.043 # Meters a frame, sideways: about three pixels, never a whole number of them.
 const PHASES := 32 # The frames after which FSR's jitter repeats at this scale.
 
 var camera := Camera3D.new()
