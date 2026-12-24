@@ -7638,7 +7638,7 @@ bool RenderingDeviceDriverVulkan::has_feature(Features p_feature) {
 		case SUPPORTS_GPU_MAPPABLE_BUFFER:
 			return device_local_host_visible_host_coherent_memory_support;
 		case SUPPORTS_FSR3_UPSCALER:
-			return !get_fsr3_upscaler_version().is_empty();
+			return !get_fsr3_upscaler_versions().is_empty();
 		default:
 			return false;
 	}
@@ -7688,20 +7688,25 @@ RenderingDeviceDriver::DriverWorkarounds RenderingDeviceDriverVulkan::get_driver
 	return driver_workarounds;
 }
 
-String RenderingDeviceDriverVulkan::get_fsr3_upscaler_version() {
-#if defined(WINDOWS_ENABLED)
+Vector<Pair<uint64_t, String>> RenderingDeviceDriverVulkan::get_fsr3_upscaler_versions(String *r_unavailable_reason) {
 	// Asked for by both the main and the rendering threads.
-	MutexLock lock(fsr3_upscaler_version_mutex);
-	if (!fsr3_upscaler_version_checked) {
-		fsr3_upscaler_version_checked = true;
+	MutexLock lock(fsr3_upscaler_versions_mutex);
+	if (!fsr3_upscaler_versions_checked) {
+		fsr3_upscaler_versions_checked = true;
+#if defined(WINDOWS_ENABLED)
 		if (physical_device_properties.apiVersion >= VK_API_VERSION_1_2) {
-			fsr3_upscaler_version = FidelityFXVulkan::query_upscaler_version(vk_device, physical_device, get_vk_device_proc_addr());
+			fsr3_upscaler_versions = FidelityFXVulkan::query_upscaler_versions(vk_device, physical_device, get_vk_device_proc_addr(), fsr3_upscaler_unavailable_reason);
+		} else {
+			fsr3_upscaler_unavailable_reason = "A GPU and driver with support for Vulkan 1.2 are required.";
 		}
-	}
-	return fsr3_upscaler_version;
 #else
-	return String();
+		fsr3_upscaler_unavailable_reason = "Only Windows is supported.";
 #endif
+	}
+	if (r_unavailable_reason != nullptr) {
+		*r_unavailable_reason = fsr3_upscaler_unavailable_reason;
+	}
+	return fsr3_upscaler_versions;
 }
 
 PFN_vkGetDeviceProcAddr RenderingDeviceDriverVulkan::get_vk_device_proc_addr() const {

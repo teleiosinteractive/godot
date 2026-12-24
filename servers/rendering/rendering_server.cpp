@@ -3530,6 +3530,9 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_video_adapter_type"), &RenderingServer::get_video_adapter_type);
 	ClassDB::bind_method(D_METHOD("get_video_adapter_api_version"), &RenderingServer::get_video_adapter_api_version);
 	ClassDB::bind_method(D_METHOD("get_fsr3_upscaler_version"), &RenderingServer::get_fsr3_upscaler_version);
+	ClassDB::bind_method(D_METHOD("get_fsr3_upscaler_versions"), &RenderingServer::get_fsr3_upscaler_versions);
+	ClassDB::bind_method(D_METHOD("set_fsr3_upscaler_version", "version"), &RenderingServer::set_fsr3_upscaler_version);
+	ClassDB::bind_method(D_METHOD("get_fsr3_upscaler_unavailable_reason"), &RenderingServer::get_fsr3_upscaler_unavailable_reason);
 
 	ClassDB::bind_method(D_METHOD("get_current_rendering_driver_name"), &RenderingServer::get_current_rendering_driver_name);
 	ClassDB::bind_method(D_METHOD("get_current_rendering_method"), &RenderingServer::get_current_rendering_method);

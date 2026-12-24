@@ -1179,6 +1179,9 @@ public:
 	FUNC0RC(String, get_video_adapter_vendor)
 	FUNC0RC(String, get_video_adapter_api_version)
 	virtual String get_fsr3_upscaler_version() const override;
+	virtual PackedStringArray get_fsr3_upscaler_versions() const override;
+	virtual void set_fsr3_upscaler_version(const String &p_version) override;
+	virtual String get_fsr3_upscaler_unavailable_reason() const override;
 #undef server_name
 #undef ServerName
 #undef WRITE_ACTION

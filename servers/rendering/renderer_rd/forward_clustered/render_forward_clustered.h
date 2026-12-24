@@ -100,6 +100,7 @@ public:
 		RendererRD::FSR2Context *fsr2_context = nullptr;
 		RendererRD::FSR3Context *fsr3_context = nullptr;
 		bool fsr3_context_failed = false;
+		uint64_t fsr3_version_id = 0;
 #ifdef METAL_MFXTEMPORAL_ENABLED
 		RendererRD::MFXTemporalContext *mfx_temporal_context = nullptr;
 #endif

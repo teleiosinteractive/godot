@@ -11,6 +11,7 @@
 #include "core/math/vector2.h"
 #include "core/math/vector2i.h"
 #include "core/string/ustring.h"
+#include "core/variant/variant.h"
 #include "core/templates/rid.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fsr3_reactive_mask.glsl.gen.h"
 
@@ -59,9 +60,15 @@ public:
 	~FSR3Effect();
 
 	static bool is_supported();
+	static String get_unavailable_reason(); // Empty if it's supported.
+
+	static PackedStringArray get_versions(); // The default one first.
+	static void select_version(const String &p_version); // Empty for the default one.
+	static uint64_t get_selected_version_id(); // 0 for the default one.
 	static String get_active_version();
 
-	FSR3Context *create_context(Size2i p_internal_size, Size2i p_target_size);
+	// p_version_id is one of the DLL's, see get_selected_version_id().
+	FSR3Context *create_context(Size2i p_internal_size, Size2i p_target_size, uint64_t p_version_id = 0);
 	// Writes a mask of the alpha-blended parts of p_color to p_mask (R8 UNORM). AMD's DLL makes its own view of a
 	// texture's image, so it can't be given a swizzled view of the color texture as FSR 2 is.
 	void make_reactive_mask(RID p_color, RID p_mask, Size2i p_size);

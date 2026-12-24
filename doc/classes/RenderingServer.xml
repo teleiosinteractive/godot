@@ -1669,10 +1669,22 @@
 				Returns the time taken to setup rendering on the CPU in milliseconds. This value is shared across all viewports and does [i]not[/i] require [method viewport_set_measure_render_time] to be enabled on a viewport to be queried. See also [method viewport_get_measured_render_time_cpu].
 			</description>
 		</method>
+		<method name="get_fsr3_upscaler_unavailable_reason" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns why [constant VIEWPORT_SCALING_3D_MODE_FSR3] is not supported, such as a DLL that is missing, as a sentence in English. Returns an empty string if it is supported.
+			</description>
+		</method>
 		<method name="get_fsr3_upscaler_version" qualifiers="const">
 			<return type="String" />
 			<description>
-				Returns the version of the AMD FidelityFX Super Resolution upscaler used by [constant VIEWPORT_SCALING_3D_MODE_FSR3], such as [code]"3.1.6"[/code] or [code]"4.1.2"[/code]. It depends on the GPU. Returns an empty string if that mode is not supported.
+				Returns the version of the AMD FidelityFX Super Resolution upscaler used by [constant VIEWPORT_SCALING_3D_MODE_FSR3], such as [code]"3.1.6"[/code] or [code]"4.1.2"[/code]. It depends on the GPU, unless one was chosen with [method set_fsr3_upscaler_version]. Returns an empty string if that mode is not supported.
+			</description>
+		</method>
+		<method name="get_fsr3_upscaler_versions" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the versions of the AMD FidelityFX Super Resolution upscaler that [constant VIEWPORT_SCALING_3D_MODE_FSR3] can use on this GPU, the one used by default first. Returns an empty array if that mode is not supported.
 			</description>
 		</method>
 		<method name="get_rendering_device" qualifiers="const">
@@ -3673,6 +3685,13 @@
 			<param index="0" name="color" type="Color" />
 			<description>
 				Sets the default clear color which is used when a specific clear color has not been selected. See also [method get_default_clear_color].
+			</description>
+		</method>
+		<method name="set_fsr3_upscaler_version">
+			<return type="void" />
+			<param index="0" name="version" type="String" />
+			<description>
+				Sets the version of the AMD FidelityFX Super Resolution upscaler used by [constant VIEWPORT_SCALING_3D_MODE_FSR3], in every viewport. [param version] must be one of those returned by [method get_fsr3_upscaler_versions], or an empty string for the default one. Viewports that are already using another version switch to it when next drawn.
 			</description>
 		</method>
 		<method name="shader_create">

@@ -486,3 +486,25 @@ String RenderingServerDefault::get_fsr3_upscaler_version() const {
 	return String();
 #endif
 }
+
+PackedStringArray RenderingServerDefault::get_fsr3_upscaler_versions() const {
+#ifdef RD_ENABLED
+	return RendererRD::FSR3Effect::get_versions();
+#else
+	return PackedStringArray();
+#endif
+}
+
+void RenderingServerDefault::set_fsr3_upscaler_version(const String &p_version) {
+#ifdef RD_ENABLED
+	RendererRD::FSR3Effect::select_version(p_version);
+#endif
+}
+
+String RenderingServerDefault::get_fsr3_upscaler_unavailable_reason() const {
+#ifdef RD_ENABLED
+	return RendererRD::FSR3Effect::get_unavailable_reason();
+#else
+	return "The Vulkan rendering driver is required.";
+#endif
+}

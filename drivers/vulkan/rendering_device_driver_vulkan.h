@@ -174,9 +174,10 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
 	bool cooperative_matrix_support = false;
 	bool shader_float8_support = false;
 	bool shader_float8_cooperative_matrix_support = false;
-	BinaryMutex fsr3_upscaler_version_mutex;
-	bool fsr3_upscaler_version_checked = false;
-	String fsr3_upscaler_version;
+	BinaryMutex fsr3_upscaler_versions_mutex;
+	bool fsr3_upscaler_versions_checked = false;
+	Vector<Pair<uint64_t, String>> fsr3_upscaler_versions;
+	String fsr3_upscaler_unavailable_reason;
 	bool pipeline_cache_control_support = false;
 	bool device_fault_support = false;
 	bool framebuffer_depth_resolve = false;
@@ -827,7 +828,8 @@ public:
 	VkDevice get_vk_device() const { return vk_device; }
 	VkPhysicalDevice get_vk_physical_device() const { return physical_device; }
 	PFN_vkGetDeviceProcAddr get_vk_device_proc_addr() const;
-	String get_fsr3_upscaler_version(); // Empty if there's no usable FSR 3.1 / FSR 4 upscaler.
+	// Ids and names of the usable FSR 3.1 / FSR 4 upscalers, the default one first. If empty, the reason says why.
+	Vector<Pair<uint64_t, String>> get_fsr3_upscaler_versions(String *r_unavailable_reason = nullptr);
 	VkCommandBuffer get_vk_command_buffer(CommandBufferID p_cmd_buffer) const;
 	bool get_vk_texture_info(TextureID p_texture, VkImage &r_image, VkImageCreateInfo &r_create_info) const;
 

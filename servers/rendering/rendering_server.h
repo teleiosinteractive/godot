@@ -993,6 +993,9 @@ public:
 	virtual RenderingDeviceEnums::DeviceType get_video_adapter_type() const = 0;
 	virtual String get_video_adapter_api_version() const = 0;
 	virtual String get_fsr3_upscaler_version() const { return String(); }
+	virtual PackedStringArray get_fsr3_upscaler_versions() const { return PackedStringArray(); }
+	virtual void set_fsr3_upscaler_version(const String &p_version) {}
+	virtual String get_fsr3_upscaler_unavailable_reason() const { return String(); }
 
 	virtual void set_frame_profiling_enabled(bool p_enable) = 0;
 	virtual Vector<RenderingServerTypes::FrameProfileArea> get_frame_profile() = 0;

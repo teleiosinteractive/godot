@@ -33,6 +33,8 @@
 #if defined(VULKAN_ENABLED) && defined(WINDOWS_ENABLED)
 
 #include "core/string/ustring.h"
+#include "core/templates/pair.h"
+#include "core/templates/vector.h"
 #include "drivers/vulkan/godot_vulkan.h"
 
 #include <thirdparty/amd-fsr3/api/include/ffx_api.h>
@@ -48,10 +50,10 @@ struct FidelityFXVulkan {
 	// Loads the DLL on first use and keeps it loaded. Returns nullptr if it isn't available. Thread-safe.
 	static const FidelityFXVulkan *get();
 
-	// The upscaler version the loader would use by default on this device (e.g. "4.1.2"), or an empty string
-	// if there is none. The loader itself can be present without any upscaler, as upscalers live in a DLL of
-	// their own (amd_fidelityfx_upscaler_vk.dll).
-	static String query_upscaler_version(VkDevice p_device, VkPhysicalDevice p_physical_device, PFN_vkGetDeviceProcAddr p_get_device_proc_addr);
+	// The upscaler versions usable on this device, as ids and names (e.g. "4.1.2"), the one used by default first.
+	// If there are none, r_unavailable_reason says why. The loader itself can be present without any upscaler, as
+	// upscalers live in a DLL of their own (amd_fidelityfx_upscaler_vk.dll).
+	static Vector<Pair<uint64_t, String>> query_upscaler_versions(VkDevice p_device, VkPhysicalDevice p_physical_device, PFN_vkGetDeviceProcAddr p_get_device_proc_addr, String &r_unavailable_reason);
 };
 
 #endif // defined(VULKAN_ENABLED) && defined(WINDOWS_ENABLED)

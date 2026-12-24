@@ -51,21 +51,29 @@ static bool _get_symbol(void *p_library, const char *p_name, T &r_function) {
 	return true;
 }
 
-static bool _load(FidelityFXVulkan &r_ffx) {
-	const String dll_name = "amd_fidelityfx_loader_vk.dll";
+static const char *LOADER_DLL = "amd_fidelityfx_loader_vk.dll";
+static const char *UPSCALER_DLL = "amd_fidelityfx_upscaler_vk.dll";
 
-	Vector<String> candidates;
-	candidates.push_back(OS::get_singleton()->get_executable_path().get_base_dir().path_join(dll_name));
+// Both written once, by _load().
+static String load_error;
+static String loaded_from;
+
+static bool _load(FidelityFXVulkan &r_ffx) {
+	Vector<String> folders;
+	folders.push_back(OS::get_singleton()->get_executable_path().get_base_dir());
 	if (ProjectSettings::get_singleton() != nullptr) {
-		candidates.push_back(ProjectSettings::get_singleton()->globalize_path("res://bin/fsr3/windows/" + dll_name));
+		folders.push_back(ProjectSettings::get_singleton()->globalize_path("res://bin/fsr3/windows"));
 	}
 
-	for (const String &path : candidates) {
+	load_error = vformat("%s was not found.", LOADER_DLL);
+	for (const String &folder : folders) {
+		const String path = folder.path_join(LOADER_DLL);
 		if (!FileAccess::exists(path)) {
 			continue;
 		}
 		void *library = nullptr;
 		if (OS::get_singleton()->open_dynamic_library(path, library) != OK || library == nullptr) {
+			load_error = vformat("%s could not be loaded. The Microsoft Visual C++ runtime may be missing.", LOADER_DLL);
 			continue;
 		}
 		if (_get_symbol(library, "ffxCreateContext", r_ffx.CreateContext) &&
@@ -74,8 +82,11 @@ static bool _load(FidelityFXVulkan &r_ffx) {
 				_get_symbol(library, "ffxQuery", r_ffx.Query) &&
 				_get_symbol(library, "ffxDispatch", r_ffx.Dispatch)) {
 			print_verbose("FidelityFX: Loaded the Vulkan loader from: " + path);
+			load_error = String();
+			loaded_from = folder;
 			return true;
 		}
+		load_error = vformat("%s is not a version that can be used.", LOADER_DLL);
 		OS::get_singleton()->close_dynamic_library(library);
 	}
 
@@ -88,11 +99,16 @@ const FidelityFXVulkan *FidelityFXVulkan::get() {
 	return loaded ? &ffx : nullptr;
 }
 
-String FidelityFXVulkan::query_upscaler_version(VkDevice p_device, VkPhysicalDevice p_physical_device, PFN_vkGetDeviceProcAddr p_get_device_proc_addr) {
+Vector<Pair<uint64_t, String>> FidelityFXVulkan::query_upscaler_versions(VkDevice p_device, VkPhysicalDevice p_physical_device, PFN_vkGetDeviceProcAddr p_get_device_proc_addr, String &r_unavailable_reason) {
+	Vector<Pair<uint64_t, String>> versions;
+	r_unavailable_reason = String();
+
 	const FidelityFXVulkan *ffx = get();
-	if (ffx == nullptr || p_device == VK_NULL_HANDLE || p_physical_device == VK_NULL_HANDLE || p_get_device_proc_addr == nullptr) {
-		return String();
+	if (ffx == nullptr) {
+		r_unavailable_reason = load_error;
+		return versions;
 	}
+	ERR_FAIL_COND_V(p_device == VK_NULL_HANDLE || p_physical_device == VK_NULL_HANDLE || p_get_device_proc_addr == nullptr, versions);
 
 	VkDeviceContext device_context = {};
 	device_context.vkDevice = p_device;
@@ -105,24 +121,33 @@ String FidelityFXVulkan::query_upscaler_version(VkDevice p_device, VkPhysicalDev
 	query.createDescType = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
 	query.device = &device_context;
 	query.outputCount = &count;
-	if (ffx->Query(nullptr, &query.header) != FFX_API_RETURN_OK || count == 0) {
-		return String();
+	if (ffx->Query(nullptr, &query.header) == FFX_API_RETURN_OK && count > 0) {
+		LocalVector<uint64_t> ids;
+		LocalVector<const char *> names;
+		ids.resize(count);
+		names.resize(count);
+		for (const char *&name : names) {
+			name = nullptr;
+		}
+		query.versionIds = ids.ptr();
+		query.versionNames = names.ptr();
+		if (ffx->Query(nullptr, &query.header) == FFX_API_RETURN_OK) {
+			for (uint64_t i = 0; i < MIN(count, uint64_t(ids.size())); i++) {
+				if (names[i] != nullptr) {
+					versions.push_back(Pair<uint64_t, String>(ids[i], String::utf8(names[i])));
+				}
+			}
+		}
 	}
 
-	LocalVector<uint64_t> ids;
-	LocalVector<const char *> names;
-	ids.resize(count);
-	names.resize(count);
-	for (const char *&name : names) {
-		name = nullptr;
+	if (versions.is_empty()) {
+		if (!FileAccess::exists(loaded_from.path_join(UPSCALER_DLL))) {
+			r_unavailable_reason = vformat("%s was not found.", UPSCALER_DLL);
+		} else {
+			r_unavailable_reason = vformat("%s could not be loaded, or has no upscaler for this GPU and driver.", UPSCALER_DLL);
+		}
 	}
-	query.versionIds = ids.ptr();
-	query.versionNames = names.ptr();
-	if (ffx->Query(nullptr, &query.header) != FFX_API_RETURN_OK || count == 0 || names[0] == nullptr) {
-		return String();
-	}
-	// The first one is the default.
-	return String::utf8(names[0]);
+	return versions;
 }
 
 #endif // defined(VULKAN_ENABLED) && defined(WINDOWS_ENABLED)

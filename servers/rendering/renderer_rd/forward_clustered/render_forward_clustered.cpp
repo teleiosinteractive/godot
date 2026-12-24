@@ -97,9 +97,18 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::ensure_fsr2(Rende
 }
 
 void RenderForwardClustered::RenderBufferDataForwardClustered::ensure_fsr3(RendererRD::FSR3Effect *p_effect) {
-	// Don't try again on every frame if it fails, only once the buffers are reconfigured.
+	const uint64_t version_id = p_effect->get_selected_version_id();
+	if (fsr3_version_id != version_id) {
+		if (fsr3_context != nullptr) {
+			memdelete(fsr3_context);
+			fsr3_context = nullptr;
+		}
+		fsr3_context_failed = false;
+		fsr3_version_id = version_id;
+	}
+	// Don't try again on every frame if it fails, only once the buffers are reconfigured or another version is chosen.
 	if (fsr3_context == nullptr && !fsr3_context_failed) {
-		fsr3_context = p_effect->create_context(render_buffers->get_internal_size(), render_buffers->get_target_size());
+		fsr3_context = p_effect->create_context(render_buffers->get_internal_size(), render_buffers->get_target_size(), fsr3_version_id);
 		fsr3_context_failed = fsr3_context == nullptr;
 	}
 }

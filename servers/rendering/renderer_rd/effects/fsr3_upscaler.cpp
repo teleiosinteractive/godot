@@ -27,9 +27,13 @@ using namespace RendererRD;
 
 namespace {
 
+// Guards the versions below, which are used by both the main and the rendering threads.
+static BinaryMutex version_mutex;
+// The version asked for, if it isn't the default one.
+static uint64_t selected_version_id = 0;
+static String selected_version;
 // Version of the last context created. It's what's really in use, which a driver override can make differ from
-// the default one. Written by the rendering thread and read by any.
-static BinaryMutex active_version_mutex;
+// the one asked for. Empty until there is a context of the version asked for.
 static String active_version;
 
 static RenderingDeviceDriverVulkan *get_vk_driver() {
@@ -199,18 +203,71 @@ bool FSR3Effect::is_supported() {
 	return rd != nullptr && rd->has_feature(RD::SUPPORTS_FSR3_UPSCALER) && get_vk_driver() != nullptr;
 }
 
+String FSR3Effect::get_unavailable_reason() {
+	RenderingDeviceDriverVulkan *vk = get_vk_driver();
+	if (vk == nullptr) {
+		return "The Vulkan rendering driver is required.";
+	}
+	String reason;
+	vk->get_fsr3_upscaler_versions(&reason);
+	return reason;
+}
+
+PackedStringArray FSR3Effect::get_versions() {
+	PackedStringArray names;
+	RenderingDeviceDriverVulkan *vk = get_vk_driver();
+	if (vk != nullptr) {
+		for (const Pair<uint64_t, String> &version : vk->get_fsr3_upscaler_versions()) {
+			names.push_back(version.second);
+		}
+	}
+	return names;
+}
+
+void FSR3Effect::select_version(const String &p_version) {
+	uint64_t id = 0;
+	if (!p_version.is_empty()) {
+		RenderingDeviceDriverVulkan *vk = get_vk_driver();
+		if (vk != nullptr) {
+			for (const Pair<uint64_t, String> &version : vk->get_fsr3_upscaler_versions()) {
+				if (version.second == p_version) {
+					id = version.first;
+					break;
+				}
+			}
+		}
+		ERR_FAIL_COND_MSG(id == 0, vformat("FSR3: Version \"%s\" isn't available. The versions available are: [%s].", p_version, String(", ").join(get_versions())));
+	}
+
+	MutexLock lock(version_mutex);
+	if (id != selected_version_id) {
+		// The rendering thread makes a new context when it next draws.
+		selected_version_id = id;
+		selected_version = p_version;
+		active_version = String();
+	}
+}
+
+uint64_t FSR3Effect::get_selected_version_id() {
+	MutexLock lock(version_mutex);
+	return selected_version_id;
+}
+
 String FSR3Effect::get_active_version() {
 	{
-		MutexLock lock(active_version_mutex);
+		MutexLock lock(version_mutex);
 		if (!active_version.is_empty()) {
 			return active_version;
 		}
+		if (!selected_version.is_empty()) {
+			return selected_version;
+		}
 	}
-	RenderingDeviceDriverVulkan *vk = get_vk_driver();
-	return vk != nullptr ? vk->get_fsr3_upscaler_version() : String();
+	const PackedStringArray versions = get_versions();
+	return versions.is_empty() ? String() : versions[0];
 }
 
-FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_size) {
+FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_size, uint64_t p_version_id) {
 	if (!is_supported()) {
 		return nullptr;
 	}
@@ -235,6 +292,13 @@ FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_
 	backend_desc.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;
 	backend_desc.header.pNext = &ver_desc.header;
 	backend_desc.deviceContext = dev_ctx;
+
+	ffxOverrideVersion override_desc = {};
+	override_desc.header.type = FFX_API_DESC_TYPE_OVERRIDE_VERSION;
+	override_desc.versionId = p_version_id;
+	if (p_version_id != 0) {
+		ver_desc.header.pNext = &override_desc.header;
+	}
 
 	ffxCreateContextDescUpscale create_desc = {};
 	create_desc.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
@@ -268,8 +332,10 @@ FSR3Context *FSR3Effect::create_context(Size2i p_internal_size, Size2i p_target_
 		context->provider_version = String::utf8(prov_ver.versionName);
 		context->provider_version_id = prov_ver.versionId;
 		{
-			MutexLock lock(active_version_mutex);
-			active_version = context->provider_version;
+			MutexLock lock(version_mutex);
+			if (selected_version_id == p_version_id) {
+				active_version = context->provider_version;
+			}
 		}
 		print_verbose(vformat("FSR3: Created upscaler context %dx%d -> %dx%d using provider %s (0x%x).",
 				p_internal_size.width, p_internal_size.height, p_target_size.width, p_target_size.height,
@@ -374,8 +440,12 @@ FSR3Context::~FSR3Context() {}
 FSR3Effect::FSR3Effect() {}
 FSR3Effect::~FSR3Effect() {}
 bool FSR3Effect::is_supported() { return false; }
+String FSR3Effect::get_unavailable_reason() { return "Only Windows is supported, with the Vulkan rendering driver."; }
+PackedStringArray FSR3Effect::get_versions() { return PackedStringArray(); }
+void FSR3Effect::select_version(const String &) {}
+uint64_t FSR3Effect::get_selected_version_id() { return 0; }
 String FSR3Effect::get_active_version() { return String(); }
-FSR3Context *FSR3Effect::create_context(Size2i, Size2i) { return nullptr; }
+FSR3Context *FSR3Effect::create_context(Size2i, Size2i, uint64_t) { return nullptr; }
 void FSR3Effect::make_reactive_mask(RID, RID, Size2i) {}
 void FSR3Effect::upscale(const Parameters &) {}
 
