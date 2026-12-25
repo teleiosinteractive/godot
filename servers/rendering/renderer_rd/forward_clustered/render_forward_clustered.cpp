@@ -810,6 +810,10 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 					ss_flags |= SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR;
 					ss_flags &= ~uint32_t(SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR);
 				}
+				if (rd->get_ray_traced_indirect().is_valid()) {
+					ss_flags |= SCREEN_SPACE_EFFECTS_FLAGS_USE_RAY_TRACED_INDIRECT;
+					ss_flags &= ~uint32_t(SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL); // It's in the same texture slot.
+				}
 			}
 		}
 		scene_state.ubo.ss_effects_flags = ss_flags;
@@ -2385,7 +2389,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	if (rb.is_valid()) {
 		// Only good for the opaque objects of this frame: compositor effects set it anew each time.
-		rb->set_ray_traced_lighting(RID(), RID());
+		rb->set_ray_traced_lighting(RID(), RID(), RID());
 	}
 
 	{
@@ -3916,6 +3920,9 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u.binding = 34;
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		RID ssil = rb.is_valid() && rb->has_texture(RB_SCOPE_SSIL, RB_FINAL) ? rb->get_texture(RB_SCOPE_SSIL, RB_FINAL) : RID();
+		if (rb.is_valid() && rb->get_ray_traced_indirect().is_valid()) {
+			ssil = rb->get_ray_traced_indirect();
+		}
 		RID texture = ssil.is_valid() ? ssil : texture_storage->texture_rd_get_default(is_multiview ? RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
 		u.append_id(texture);
 		uniforms.push_back(u);

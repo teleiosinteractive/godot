@@ -1,6 +1,7 @@
 extends "res://base.gd"
 ## RenderSceneBuffersRD.set_ray_traced_lighting(): each channel dims its own kind of light and no other,
-## reflections take the place of the sky's, what's see-through is lit as usual, and it lasts one frame.
+## reflections take the place of the sky's and indirect light that of ambient light, what's see-through is
+## lit as usual, and it lasts one frame.
 ## Needs no ray tracing hardware: the lighting given is made up.
 
 const FLOOR := Vector2(0.25, 0.5) # Where in the picture each thing is.
@@ -26,6 +27,7 @@ func _run() -> void:
 		root.scaling_3d_scale = 0.5 if how == "fsr2" else 1.0
 		await _channels(how)
 		await _reflections(how)
+		await _indirect(how)
 	root.use_taa = false
 	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.scaling_3d_scale = 1.0
@@ -133,6 +135,39 @@ func _reflections(how: String) -> void:
 	around.environment.sky = null
 
 
+func _indirect_light(indirect: Color, where: Vector2, visibility: Variant = null) -> Color:
+	effect.gives_indirect = true
+	effect.indirect = indirect
+	var lit := await _light(visibility, null, where)
+	effect.gives_indirect = false
+	return lit
+
+
+func _indirect(how: String) -> void:
+	_only(null, 0.6)
+	var usual := await _light(null, null, FLOOR)
+	var usual_glass := await _light(null, null, GLASS)
+	var green := Color(0, 0.5, 0, 1)
+	for ssil: bool in [false, true]:
+		around.environment.ssil_enabled = ssil
+		var name := how + (", SSIL on" if ssil else "")
+		var lit := await _indirect_light(green, FLOOR)
+		# Ambient light of 0.6 gives `usual`, so 0.5 gives this.
+		var wanted := usual.g * 0.5 / 0.6
+		check(near(lit.g, wanted, 0.05 * wanted + 0.003) and lit.r < 0.01 and lit.b < 0.01, "%s: indirect light takes the place of ambient light (%s, %.3f wanted)" % [name, lit, wanted])
+		lit = await _indirect_light(Color(0, 0, 0, 0), FLOOR)
+		check(near(lit.g, usual.g, 0.03 * usual.g + 0.003), "%s: which stays where none is given (%.3f, %.3f)" % [name, lit.g, usual.g])
+	around.environment.ssil_enabled = false
+	var half := await _indirect_light(Color(0, 0, 0, 0.5), FLOOR)
+	check(near(half.g, usual.g * 0.5, 0.03 * usual.g + 0.003), "%s: and in part where some is (%.3f)" % [how, half.g])
+	var glass := await _indirect_light(green, GLASS)
+	check(near(glass.r, usual_glass.r, 0.03 * usual_glass.r + 0.003), "%s: glass gets ambient light as usual (%s, %s)" % [how, glass, usual_glass])
+	_only(sun)
+	var direct := await _light(null, null, FLOOR)
+	var kept := await _indirect_light(Color(0, 0, 0, 1), FLOOR)
+	check(near(kept.g, direct.g, 0.03 * direct.g + 0.003), "%s: indirect light leaves the sun's alone (%.3f, %.3f)" % [how, kept.g, direct.g])
+
+
 func _shadowless_sun() -> void:
 	_only(sun)
 	sun.shadow_enabled = false
@@ -150,3 +185,14 @@ func _one_frame() -> void:
 	await frames(2)
 	check(near(color_at(await picture(), FLOOR).g, usual, 0.01), "and forgotten after it")
 	effect.turns = 1 << 30
+	_only(null, 0.6)
+	usual = (await _light(null, null, FLOOR)).g
+	effect.gives_indirect = true
+	effect.indirect = Color(0, 0, 0, 1)
+	await frames(3)
+	check(color_at(await picture(), FLOOR).g < 0.01, "so is the indirect light")
+	effect.turns = 0
+	await frames(2)
+	check(near(color_at(await picture(), FLOOR).g, usual, 0.01), "which is forgotten too")
+	effect.turns = 1 << 30
+	effect.gives_indirect = false

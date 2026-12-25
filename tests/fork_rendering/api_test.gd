@@ -19,10 +19,13 @@ func _run() -> void:
 		check(RenderingServer.has_method(method), "RenderingServer.%s()" % method)
 
 	var arguments := []
+	var defaults := 0
 	for method in ClassDB.class_get_method_list("RenderSceneBuffersRD", true):
 		if method.name == "set_ray_traced_lighting":
 			arguments = method.args.map(func(a: Dictionary) -> int: return a.type)
-	check(arguments == [TYPE_RID, TYPE_RID], "RenderSceneBuffersRD.set_ray_traced_lighting(RID, RID)")
+			defaults = method.default_args.size()
+	check(arguments == [TYPE_RID, TYPE_RID, TYPE_RID], "RenderSceneBuffersRD.set_ray_traced_lighting(RID, RID, RID)")
+	check(defaults == 1, "whose last argument can be left out")
 
 	# No graphics card, or none that can: says so, and the calls do nothing.
 	if DisplayServer.get_name() == "headless":

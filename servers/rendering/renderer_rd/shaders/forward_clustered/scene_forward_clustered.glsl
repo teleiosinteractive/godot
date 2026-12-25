@@ -2204,6 +2204,16 @@ void fragment_shader(in SceneData scene_data) {
 #endif
 	}
 
+	if (bool(implementation_data.ss_effects_flags & SCREEN_SPACE_EFFECTS_FLAGS_USE_RAY_TRACED_INDIRECT)) {
+		// In the texture slot of screen-space indirect lighting, which is off then. Alpha is premultiplied.
+#ifdef USE_MULTIVIEW
+		vec4 ray_traced_indirect = textureLod(sampler2DArray(ssil_buffer, SAMPLER_LINEAR_CLAMP), vec3(screen_uv, ViewIndex), 0.0);
+#else
+		vec4 ray_traced_indirect = textureLod(sampler2D(ssil_buffer, SAMPLER_LINEAR_CLAMP), screen_uv, 0.0);
+#endif // USE_MULTIVIEW
+		ambient_light = ambient_light * (1.0 - ray_traced_indirect.a) + ray_traced_indirect.rgb;
+	}
+
 	//finalize ambient light here
 	{
 #ifdef MULTI_BOUNCE_OCCLUSION_ENABLED

@@ -20,7 +20,7 @@ are saved in `shots/`.
 | `api` | The methods, constants and enum values games and their saved settings use, without a graphics card. |
 | `fsr` | For each version AMD's DLL has: a still picture settles; still and moving, it's closer to the real thing (drawn at twice the size) than plain scaling; a cut leaves nothing behind; a moving pane of glass leaves no trail; sizes and scales can change. |
 | `fsr_without_dlls` | Without AMD's DLLs, FSR 2 is used, and the reason is given. |
-| `ray_traced_lighting` | `RenderSceneBuffersRD.set_ray_traced_lighting()`: each channel dims its own kind of light only; reflections replace the sky's; see-through things are lit as usual; it lasts one frame. Without anti-aliasing and with MSAA, TAA and FSR 2. The lighting is made up, so it needs no ray tracing hardware. |
+| `ray_traced_lighting` | `RenderSceneBuffersRD.set_ray_traced_lighting()`: each channel dims its own kind of light only; reflections replace the sky's, and indirect light the ambient light and SSIL; see-through things are lit as usual; it lasts one frame. Without anti-aliasing and with MSAA, TAA and FSR 2. The lighting is made up, so it needs no ray tracing hardware. |
 | `ray_query` | The parts of Godot that a game's ray tracing is built on: acceleration structures rebuilt every frame, ray queries in compute shaders, `sky_bake_panorama()`. |
 
 Checking everything takes Windows, a graphics card that can trace rays, and `amd_fidelityfx_loader_vk.dll`

@@ -234,10 +234,12 @@
 			<return type="void" />
 			<param index="0" name="visibility" type="RID" />
 			<param index="1" name="reflections" type="RID" />
+			<param index="2" name="indirect" type="RID" default="RID()" />
 			<description>
-				Lights this frame's opaque objects with what a [CompositorEffect] has ray traced. Call it from an effect of type [constant CompositorEffect.EFFECT_CALLBACK_TYPE_PRE_OPAQUE] every frame: it's forgotten after the opaque pass. Transparent objects and volumetric fog are lit as usual. Both are [RenderingDevice] textures covering the viewport, texture arrays with a layer for each view if multiview is used. Either can be an empty [RID].
+				Lights this frame's opaque objects with what a [CompositorEffect] has ray traced. Call it from an effect of type [constant CompositorEffect.EFFECT_CALLBACK_TYPE_PRE_OPAQUE] every frame: it's forgotten after the opaque pass. Transparent objects and volumetric fog are lit as usual. All are [RenderingDevice] textures covering the viewport, texture arrays with a layer for each view if multiview is used. Any of them can be an empty [RID].
 				[param visibility] holds the ambient occlusion in red (used instead of screen-space ambient occlusion), and how much light reaches the surface, from [code]0.0[/code] to [code]1.0[/code]: in green from directional lights that have [member Light3D.shadow_enabled] (used instead of their shadow maps), in blue from all other lights together.
 				[param reflections] holds the light arriving from where the surface reflects, multiplied by alpha: [code]1.0[/code] to replace the other reflections of the environment, [code]0.0[/code] to leave them. The surface's own color and shine are applied to it.
+				[param indirect] holds the light arriving from all around other than straight from lights, in the units of [member Environment.ambient_light_energy], multiplied by alpha: [code]1.0[/code] to replace ambient light, global illumination and screen-space indirect lighting, [code]0.0[/code] to leave them. The surface's own color is applied to it, and so is ambient occlusion: if [param visibility] is given too, its red should be [code]1.0[/code] where [param indirect] already takes into account what is in the way.
 				[b]Note:[/b] Only has an effect in the Forward+ renderer.
 			</description>
 		</method>

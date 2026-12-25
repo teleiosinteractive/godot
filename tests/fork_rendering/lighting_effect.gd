@@ -3,9 +3,11 @@ extends CompositorEffect
 
 var visibility := Color.WHITE
 var reflections := Color(0, 0, 0, 0)
-## Which of the two are given at all.
+var indirect := Color(0, 0, 0, 0)
+## Which of them are given at all.
 var gives_visibility := true
 var gives_reflections := true
+var gives_indirect := false
 ## Frames left to give them.
 var turns := 1 << 30
 ## What the picture's buffers were like the last time.
@@ -32,7 +34,8 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	if turns <= 0:
 		return
 	turns -= 1
-	buffers.set_ray_traced_lighting(_texture(rd, visibility) if gives_visibility else RID(), _texture(rd, reflections) if gives_reflections else RID())
+	buffers.set_ray_traced_lighting(_texture(rd, visibility) if gives_visibility else RID(),
+			_texture(rd, reflections) if gives_reflections else RID(), _texture(rd, indirect) if gives_indirect else RID())
 
 
 func _texture(rd: RenderingDevice, color: Color) -> RID:
