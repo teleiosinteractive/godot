@@ -191,10 +191,10 @@ static void dlss_driver_callback(RDD *p_driver, RDD::CommandBufferID p_command_b
 	eval_params.Feature.InSharpness = 0.0f;
 	eval_params.pInDepth = &args->depth;
 	eval_params.pInMotionVectors = &args->velocity;
-	// Godot shifts clip positions by +taa_jitter, moving rasterized pixels by +jitter; DLSS expects the offset
-	// from the rasterized sample back to the unjittered pixel center (same direction convention as motion vectors).
-	eval_params.InJitterOffsetX = -args->jitter.x;
-	eval_params.InJitterOffsetY = -args->jitter.y;
+	// Godot shifts clip positions by +taa_jitter (after Vulkan Y-flip), moving rasterized pixels by +jitter;
+	// pass the same positive render-pixel jitter offset convention as FSR 2 and FSR 3.
+	eval_params.InJitterOffsetX = args->jitter.x;
+	eval_params.InJitterOffsetY = args->jitter.y;
 	eval_params.InRenderSubrectDimensions.Width = uint32_t(args->internal_size.width);
 	eval_params.InRenderSubrectDimensions.Height = uint32_t(args->internal_size.height);
 	eval_params.InReset = args->reset ? 1 : 0;
