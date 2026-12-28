@@ -33,6 +33,7 @@
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
 #include "servers/rendering/renderer_rd/cluster_builder_rd.h"
+#include "servers/rendering/renderer_rd/effects/dlss_upscaler.h"
 #include "servers/rendering/renderer_rd/effects/fsr2.h"
 #include "servers/rendering/renderer_rd/effects/fsr3_upscaler.h"
 #include "servers/rendering/renderer_rd/effects/motion_vectors_store.h"
@@ -101,6 +102,8 @@ public:
 		RendererRD::FSR3Context *fsr3_context = nullptr;
 		bool fsr3_context_failed = false;
 		uint64_t fsr3_version_id = 0;
+		RendererRD::DLSSContext *dlss_context = nullptr;
+		bool dlss_context_failed = false;
 #ifdef METAL_MFXTEMPORAL_ENABLED
 		RendererRD::MFXTemporalContext *mfx_temporal_context = nullptr;
 #endif
@@ -153,6 +156,9 @@ public:
 
 		void ensure_fsr3(RendererRD::FSR3Effect *p_effect);
 		RendererRD::FSR3Context *get_fsr3_context() const { return fsr3_context; }
+
+		void ensure_dlss(RendererRD::DLSSEffect *p_effect);
+		RendererRD::DLSSContext *get_dlss_context() const { return dlss_context; }
 
 #ifdef METAL_MFXTEMPORAL_ENABLED
 		bool ensure_mfx_temporal(RendererRD::MFXTemporalEffect *p_effect);
@@ -774,6 +780,7 @@ private:
 	RendererRD::TAA *taa = nullptr;
 	RendererRD::FSR2Effect *fsr2_effect = nullptr;
 	RendererRD::FSR3Effect *fsr3_effect = nullptr;
+	RendererRD::DLSSEffect *dlss_effect = nullptr;
 	RendererRD::SSEffects *ss_effects = nullptr;
 
 #ifdef METAL_MFXTEMPORAL_ENABLED

@@ -1182,6 +1182,8 @@ public:
 	virtual PackedStringArray get_fsr3_upscaler_versions() const override;
 	virtual void set_fsr3_upscaler_version(const String &p_version) override;
 	virtual String get_fsr3_upscaler_unavailable_reason() const override;
+	virtual String get_dlss_upscaler_version() const override;
+	virtual String get_dlss_upscaler_unavailable_reason() const override;
 #undef server_name
 #undef ServerName
 #undef WRITE_ACTION

@@ -178,6 +178,12 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
 	bool fsr3_upscaler_versions_checked = false;
 	Vector<Pair<uint64_t, String>> fsr3_upscaler_versions;
 	String fsr3_upscaler_unavailable_reason;
+	BinaryMutex dlss_upscaler_mutex;
+	bool dlss_upscaler_checked = false;
+	bool dlss_upscaler_supported = false;
+	bool dlss_ngx_initialized = false;
+	String dlss_upscaler_version;
+	String dlss_upscaler_unavailable_reason;
 	bool pipeline_cache_control_support = false;
 	bool device_fault_support = false;
 	bool framebuffer_depth_resolve = false;
@@ -824,12 +830,15 @@ public:
 
 	virtual DriverWorkarounds get_driver_workarounds() const override final;
 
-	// Native Vulkan accessors for FidelityFX SDK (FSR 3.1 / FSR 4) integration.
+	// Native Vulkan accessors for FidelityFX SDK (FSR 3.1 / FSR 4) and NVIDIA NGX (DLSS / DLAA) integration.
+	VkInstance get_vk_instance() const;
 	VkDevice get_vk_device() const { return vk_device; }
 	VkPhysicalDevice get_vk_physical_device() const { return physical_device; }
+	PFN_vkGetInstanceProcAddr get_vk_instance_proc_addr() const;
 	PFN_vkGetDeviceProcAddr get_vk_device_proc_addr() const;
 	// Ids and names of the usable FSR 3.1 / FSR 4 upscalers, the default one first. If empty, the reason says why.
 	Vector<Pair<uint64_t, String>> get_fsr3_upscaler_versions(String *r_unavailable_reason = nullptr);
+	bool is_dlss_upscaler_supported(String *r_unavailable_reason = nullptr, String *r_version = nullptr);
 	VkCommandBuffer get_vk_command_buffer(CommandBufferID p_cmd_buffer) const;
 	bool get_vk_texture_info(TextureID p_texture, VkImage &r_image, VkImageCreateInfo &r_create_info) const;
 

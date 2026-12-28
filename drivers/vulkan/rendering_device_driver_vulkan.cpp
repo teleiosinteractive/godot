@@ -35,6 +35,7 @@
 #include "core/os/os.h"
 #include "core/templates/fixed_vector.h"
 #include "drivers/vulkan/fidelityfx_vulkan.h"
+#include "drivers/vulkan/nvidia_dlss_vulkan.h"
 #include "drivers/vulkan/vulkan_hooks.h"
 
 #include <thirdparty/misc/smolv.h>
@@ -605,6 +606,18 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
 	_register_requested_device_extension(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME, false);
 #ifdef VK_EXT_shader_float8
 	_register_requested_device_extension(VK_EXT_SHADER_FLOAT8_EXTENSION_NAME, false);
+#endif
+
+#if defined(WINDOWS_ENABLED)
+	if (context_device.vendor == RenderingContextDriver::Vendor::VENDOR_NVIDIA) {
+		Vector<CharString> dlss_device_extensions;
+		NvidiaDLSSVulkan::get_required_device_extensions(context_driver->instance_get(), physical_device, dlss_device_extensions);
+		for (const CharString &ext : dlss_device_extensions) {
+			if (!requested_device_extensions.has(ext)) {
+				_register_requested_device_extension(ext, false);
+			}
+		}
+	}
 #endif
 
 	// We don't actually use this extension, but some runtime components on some platforms
@@ -7639,6 +7652,8 @@ bool RenderingDeviceDriverVulkan::has_feature(Features p_feature) {
 			return device_local_host_visible_host_coherent_memory_support;
 		case SUPPORTS_FSR3_UPSCALER:
 			return !get_fsr3_upscaler_versions().is_empty();
+		case SUPPORTS_DLSS_UPSCALER:
+			return is_dlss_upscaler_supported();
 		default:
 			return false;
 	}
@@ -7709,6 +7724,47 @@ Vector<Pair<uint64_t, String>> RenderingDeviceDriverVulkan::get_fsr3_upscaler_ve
 	return fsr3_upscaler_versions;
 }
 
+VkInstance RenderingDeviceDriverVulkan::get_vk_instance() const {
+	return context_driver != nullptr ? context_driver->instance_get() : VK_NULL_HANDLE;
+}
+
+PFN_vkGetInstanceProcAddr RenderingDeviceDriverVulkan::get_vk_instance_proc_addr() const {
+	return vkGetInstanceProcAddr;
+}
+
+bool RenderingDeviceDriverVulkan::is_dlss_upscaler_supported(String *r_unavailable_reason, String *r_version) {
+	MutexLock lock(dlss_upscaler_mutex);
+	if (!dlss_upscaler_checked) {
+		dlss_upscaler_checked = true;
+#if defined(WINDOWS_ENABLED)
+		if (physical_device_properties.vendorID != RenderingContextDriver::Vendor::VENDOR_NVIDIA) {
+			dlss_upscaler_unavailable_reason = "An NVIDIA GeForce RTX GPU is required.";
+		} else if (physical_device_properties.apiVersion < VK_API_VERSION_1_1) {
+			dlss_upscaler_unavailable_reason = "A GPU and driver with support for Vulkan 1.1 are required.";
+		} else {
+			dlss_upscaler_supported = NvidiaDLSSVulkan::initialize(
+					get_vk_instance(),
+					physical_device,
+					vk_device,
+					get_vk_instance_proc_addr(),
+					get_vk_device_proc_addr(),
+					dlss_upscaler_version,
+					dlss_upscaler_unavailable_reason);
+			dlss_ngx_initialized = dlss_upscaler_supported;
+		}
+#else
+		dlss_upscaler_unavailable_reason = "Only Windows is supported.";
+#endif
+	}
+	if (r_unavailable_reason != nullptr) {
+		*r_unavailable_reason = dlss_upscaler_unavailable_reason;
+	}
+	if (r_version != nullptr) {
+		*r_version = dlss_upscaler_version;
+	}
+	return dlss_upscaler_supported;
+}
+
 PFN_vkGetDeviceProcAddr RenderingDeviceDriverVulkan::get_vk_device_proc_addr() const {
 	return context_driver != nullptr ? context_driver->functions_get().GetDeviceProcAddr : nullptr;
 }
@@ -7764,6 +7820,13 @@ RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {
 	}
 
 	if (vk_device != VK_NULL_HANDLE) {
+#if defined(WINDOWS_ENABLED)
+		if (dlss_ngx_initialized) {
+			vkDeviceWaitIdle(vk_device);
+			NvidiaDLSSVulkan::shutdown(vk_device);
+			dlss_ngx_initialized = false;
+		}
+#endif
 		vkDestroyDevice(vk_device, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_DEVICE));
 	}
 }

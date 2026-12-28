@@ -39,6 +39,7 @@
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/rendering_server_globals.h"
 #ifdef RD_ENABLED
+#include "servers/rendering/renderer_rd/effects/dlss_upscaler.h"
 #include "servers/rendering/renderer_rd/effects/fsr3_upscaler.h"
 #endif
 
@@ -504,6 +505,22 @@ void RenderingServerDefault::set_fsr3_upscaler_version(const String &p_version) 
 String RenderingServerDefault::get_fsr3_upscaler_unavailable_reason() const {
 #ifdef RD_ENABLED
 	return RendererRD::FSR3Effect::get_unavailable_reason();
+#else
+	return "The Vulkan rendering driver is required.";
+#endif
+}
+
+String RenderingServerDefault::get_dlss_upscaler_version() const {
+#ifdef RD_ENABLED
+	return RendererRD::DLSSEffect::get_active_version();
+#else
+	return String();
+#endif
+}
+
+String RenderingServerDefault::get_dlss_upscaler_unavailable_reason() const {
+#ifdef RD_ENABLED
+	return RendererRD::DLSSEffect::get_unavailable_reason();
 #else
 	return "The Vulkan rendering driver is required.";
 #endif

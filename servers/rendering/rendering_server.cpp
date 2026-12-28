@@ -2936,6 +2936,7 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_SCALING_3D_MODE_FSR3);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_SCALING_3D_MODE_DLSS);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_SCALING_3D_MODE_MAX);
 
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_UPDATE_DISABLED);
@@ -3533,6 +3534,8 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_fsr3_upscaler_versions"), &RenderingServer::get_fsr3_upscaler_versions);
 	ClassDB::bind_method(D_METHOD("set_fsr3_upscaler_version", "version"), &RenderingServer::set_fsr3_upscaler_version);
 	ClassDB::bind_method(D_METHOD("get_fsr3_upscaler_unavailable_reason"), &RenderingServer::get_fsr3_upscaler_unavailable_reason);
+	ClassDB::bind_method(D_METHOD("get_dlss_upscaler_version"), &RenderingServer::get_dlss_upscaler_version);
+	ClassDB::bind_method(D_METHOD("get_dlss_upscaler_unavailable_reason"), &RenderingServer::get_dlss_upscaler_unavailable_reason);
 
 	ClassDB::bind_method(D_METHOD("get_current_rendering_driver_name"), &RenderingServer::get_current_rendering_driver_name);
 	ClassDB::bind_method(D_METHOD("get_current_rendering_method"), &RenderingServer::get_current_rendering_method);
@@ -3783,7 +3786,7 @@ void RenderingServer::init() {
 		String mode_hints_metal;
 		{
 			Vector<String> mode_hints_arr = { "Nearest (Fastest):5", "Bilinear (Fastest):0", "FSR 1.0 (Fast):1", "FSR 2.2 (Slow):2" };
-			mode_hints = String(",").join(mode_hints_arr) + ",FSR 3.1 (Vulkan):6";
+			mode_hints = String(",").join(mode_hints_arr) + ",FSR 3.1 (Vulkan):6,NVIDIA DLSS (Vulkan):7";
 
 			mode_hints_arr.push_back("MetalFX (Spatial - Fast):3");
 			mode_hints_arr.push_back("MetalFX (Temporal - Slow):4");
@@ -3796,6 +3799,7 @@ void RenderingServer::init() {
 	}
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/scaling_3d/scale", PROPERTY_HINT_RANGE, "0.1,2.0,0.0001"), 1.0);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/scaling_3d/fsr_sharpness", PROPERTY_HINT_RANGE, "0,2,0.01"), 0.2f);
+	GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/scaling_3d/dlss_project_id"), "a7c4f912-6b3e-4e8a-9d15-2f8c3a6e4b10");
 
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/textures/default_filters/texture_mipmap_bias", PROPERTY_HINT_RANGE, "-2,2,0.001"), 0.0f);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/textures/decals/filter", PROPERTY_HINT_ENUM, "Nearest (Fast),Linear (Fast),Nearest Mipmap (Fast),Linear Mipmap (Fast),Nearest Mipmap Anisotropic (Average),Linear Mipmap Anisotropic (Average)"), RSE::DECAL_FILTER_LINEAR_MIPMAPS);

@@ -70,7 +70,15 @@ env.drivers_sources += thirdparty_obj
 
 driver_obj = []
 
-env.add_source_files(driver_obj, "*.cpp")
+driver_sources = [f for f in Glob("*.cpp") if f.name != "nvidia_dlss_vulkan.cpp"]
+env.add_source_files(driver_obj, driver_sources)
+
+env_dlss = env.Clone()
+if env.get("nvidia_dlss_enabled"):
+    env_dlss.AppendUnique(CPPDEFINES=["NVIDIA_DLSS_ENABLED"])
+    env_dlss.Prepend(CPPPATH=[env["nvidia_dlss_inc"]])
+env_dlss.add_source_files(driver_obj, ["nvidia_dlss_vulkan.cpp"])
+
 env.drivers_sources += driver_obj
 
 # Needed to force rebuilding the driver files when the thirdparty code is updated.

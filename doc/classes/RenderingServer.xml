@@ -1669,6 +1669,18 @@
 				Returns the time taken to setup rendering on the CPU in milliseconds. This value is shared across all viewports and does [i]not[/i] require [method viewport_set_measure_render_time] to be enabled on a viewport to be queried. See also [method viewport_get_measured_render_time_cpu].
 			</description>
 		</method>
+		<method name="get_dlss_upscaler_unavailable_reason" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns why [constant VIEWPORT_SCALING_3D_MODE_DLSS] is not supported, such as a non-NVIDIA GPU or missing [code]nvngx_dlss.dll[/code], as a sentence in English. Returns an empty string if it is supported.
+			</description>
+		</method>
+		<method name="get_dlss_upscaler_version" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the version of the NVIDIA DLSS runtime used by [constant VIEWPORT_SCALING_3D_MODE_DLSS], such as [code]"310.9.16"[/code]. Returns an empty string if that mode is not supported.
+			</description>
+		</method>
 		<method name="get_fsr3_upscaler_unavailable_reason" qualifiers="const">
 			<return type="String" />
 			<description>
@@ -5472,7 +5484,11 @@
 			[b]Note:[/b] Only supported on Windows with the Forward+ renderer and the Vulkan rendering driver, and only if AMD's [code]amd_fidelityfx_loader_vk.dll[/code] and [code]amd_fidelityfx_upscaler_vk.dll[/code] are next to the executable. Otherwise, [constant VIEWPORT_SCALING_3D_MODE_FSR2] is used instead. Use [method RenderingDevice.has_feature] with [constant RenderingDevice.SUPPORTS_FSR3_UPSCALER] to check for support.
 			[b]Note:[/b] 3D MSAA is disabled while this mode is in use. XR is not supported and uses [constant VIEWPORT_SCALING_3D_MODE_FSR2] instead.
 		</constant>
-		<constant name="VIEWPORT_SCALING_3D_MODE_MAX" value="7" enum="ViewportScaling3DMode">
+		<constant name="VIEWPORT_SCALING_3D_MODE_DLSS" value="7" enum="ViewportScaling3DMode">
+			Use NVIDIA DLSS Super Resolution upscaling for the viewport's 3D buffer, or NVIDIA DLAA at native resolution ([code]1.0[/code]).
+			[b]Note:[/b] Only supported on Windows with the Forward+ renderer, the Vulkan rendering driver, an NVIDIA RTX GPU, and [code]nvngx_dlss.dll[/code] next to the executable. Otherwise, [constant VIEWPORT_SCALING_3D_MODE_FSR2] is used instead.
+		</constant>
+		<constant name="VIEWPORT_SCALING_3D_MODE_MAX" value="8" enum="ViewportScaling3DMode">
 			Represents the size of the [enum ViewportScaling3DMode] enum.
 		</constant>
 		<constant name="VIEWPORT_UPDATE_DISABLED" value="0" enum="ViewportUpdateMode">

@@ -108,8 +108,8 @@ void RenderSceneBuffersRD::free_named_texture(NamedTexture &p_named_texture) {
 void RenderSceneBuffersRD::update_samplers() {
 	float computed_mipmap_bias = texture_mipmap_bias;
 
-	if (scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR3) {
-		// What AMD recommends for FSR 3.1 and FSR 4, on top of the bias for the resolution scale.
+	if (scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR3 || scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_DLSS) {
+		// What AMD (FSR 3.1 / FSR 4) and NVIDIA (DLSS / DLAA) recommend, on top of the bias for the resolution scale.
 		computed_mipmap_bias -= 1.0;
 	} else if (use_taa || (RSE::scaling_3d_mode_type(scaling_3d_mode) == RSE::VIEWPORT_SCALING_3D_TYPE_TEMPORAL)) {
 		// Use negative mipmap LOD bias when TAA or FSR2 is enabled to compensate for loss of sharpness.

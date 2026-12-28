@@ -2863,6 +2863,9 @@
 		<constant name="SUPPORTS_FSR3_UPSCALER" value="16" enum="Features">
 			Support for AMD FidelityFX Super Resolution 3.1 and FSR 4 upscaling ([constant Viewport.SCALING_3D_MODE_FSR3]). Only on Windows with the Vulkan rendering driver, when AMD's DLLs are available and have an upscaler for this GPU.
 		</constant>
+		<constant name="SUPPORTS_DLSS_UPSCALER" value="17" enum="Features">
+			Support for NVIDIA DLSS Super Resolution and DLAA ([constant Viewport.SCALING_3D_MODE_DLSS]). Only on Windows with the Vulkan rendering driver on an NVIDIA RTX GPU with [code]nvngx_dlss.dll[/code] available.
+		</constant>
 		<constant name="LIMIT_MAX_BOUND_UNIFORM_SETS" value="0" enum="Limit">
 			Maximum number of uniform sets that can be bound at a given time.
 		</constant>

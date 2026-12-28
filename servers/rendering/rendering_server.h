@@ -996,6 +996,8 @@ public:
 	virtual PackedStringArray get_fsr3_upscaler_versions() const { return PackedStringArray(); }
 	virtual void set_fsr3_upscaler_version(const String &p_version) {}
 	virtual String get_fsr3_upscaler_unavailable_reason() const { return String(); }
+	virtual String get_dlss_upscaler_version() const { return String(); }
+	virtual String get_dlss_upscaler_unavailable_reason() const { return String(); }
 
 	virtual void set_frame_profiling_enabled(bool p_enable) = 0;
 	virtual Vector<RenderingServerTypes::FrameProfileArea> get_frame_profile() = 0;

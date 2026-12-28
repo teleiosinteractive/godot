@@ -35,6 +35,7 @@
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/version.h"
+#include "drivers/vulkan/nvidia_dlss_vulkan.h"
 #include "drivers/vulkan/rendering_device_driver_vulkan.h"
 #include "drivers/vulkan/vulkan_hooks.h"
 
@@ -442,6 +443,18 @@ Error RenderingContextDriverVulkan::_initialize_instance_extensions() {
 
 	// This extension allows us to use colorspaces other than SRGB.
 	_register_requested_instance_extension(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME, false);
+
+#if defined(WINDOWS_ENABLED)
+	{
+		Vector<CharString> dlss_instance_extensions;
+		NvidiaDLSSVulkan::get_required_instance_extensions(dlss_instance_extensions);
+		for (const CharString &ext : dlss_instance_extensions) {
+			if (!requested_instance_extensions.has(ext)) {
+				_register_requested_instance_extension(ext, false);
+			}
+		}
+	}
+#endif
 
 #if defined(USE_VOLK) && (defined(MACOS_ENABLED) || defined(IOS_ENABLED))
 	_register_requested_instance_extension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME, true);

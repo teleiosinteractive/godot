@@ -78,7 +78,15 @@ env.servers_sources += thirdparty_obj
 
 module_obj = []
 
-env_effects.add_source_files(module_obj, "*.cpp")
+effect_sources = [f for f in Glob("*.cpp") if f.name != "dlss_upscaler.cpp"]
+env_effects.add_source_files(module_obj, effect_sources)
+
+env_dlss = env_effects.Clone()
+if env.get("nvidia_dlss_enabled"):
+    env_dlss.AppendUnique(CPPDEFINES=["NVIDIA_DLSS_ENABLED"])
+    env_dlss.Prepend(CPPPATH=[env["nvidia_dlss_inc"]])
+env_dlss.add_source_files(module_obj, ["dlss_upscaler.cpp"])
+
 env.servers_sources += module_obj
 
 # Needed to force rebuilding the module files when the thirdparty library is updated.

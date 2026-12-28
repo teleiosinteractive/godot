@@ -277,7 +277,7 @@
 		<method name="reset_temporal_upscaler">
 			<return type="void" />
 			<description>
-				Makes the temporal upscaler ([constant SCALING_3D_MODE_FSR2], [constant SCALING_3D_MODE_FSR3]) forget the previous frames when the next one is drawn. Call this when the view changes at once, such as when the camera is teleported, to avoid ghosting.
+				Makes the temporal upscaler ([constant SCALING_3D_MODE_FSR2], [constant SCALING_3D_MODE_FSR3], [constant SCALING_3D_MODE_DLSS]) forget the previous frames when the next one is drawn. Call this when the view changes at once, such as when the camera is teleported, to avoid ghosting.
 			</description>
 		</method>
 		<method name="set_canvas_cull_mask_bit">
@@ -459,7 +459,7 @@
 		</member>
 		<member name="texture_mipmap_bias" type="float" setter="set_texture_mipmap_bias" getter="get_texture_mipmap_bias" default="0.0">
 			Affects the final texture sharpness by reading from a lower or higher mipmap (also called "texture LOD bias"). Negative values make mipmapped textures sharper but grainier when viewed at a distance, while positive values make mipmapped textures blurrier (even when up close).
-			Enabling temporal antialiasing ([member use_taa]) will automatically apply a [code]-0.5[/code] offset to this value, while enabling FXAA ([member screen_space_aa]) will automatically apply a [code]-0.25[/code] offset to this value. If both TAA and FXAA are enabled at the same time, an offset of [code]-0.75[/code] is applied to this value. Using [constant SCALING_3D_MODE_FSR3] will automatically apply a [code]-1.0[/code] offset instead of the one for temporal antialiasing.
+			Enabling temporal antialiasing ([member use_taa]) will automatically apply a [code]-0.5[/code] offset to this value, while enabling FXAA ([member screen_space_aa]) will automatically apply a [code]-0.25[/code] offset to this value. If both TAA and FXAA are enabled at the same time, an offset of [code]-0.75[/code] is applied to this value. Using [constant SCALING_3D_MODE_FSR3] or [constant SCALING_3D_MODE_DLSS] will automatically apply a [code]-1.0[/code] offset instead of the one for temporal antialiasing.
 			To control this property on the root viewport, set the [member ProjectSettings.rendering/textures/default_filters/texture_mipmap_bias] project setting.
 			[b]Note:[/b] If [member scaling_3d_scale] is lower than [code]1.0[/code] (exclusive), [member texture_mipmap_bias] is used to adjust the automatic mipmap bias which is calculated internally based on the scale factor. The formula for this is [code]log2(scaling_3d_scale) + mipmap_bias[/code].
 			[b]Note:[/b] This property is only supported in the Forward+ and Mobile renderers, not Compatibility. In Compatibility, this property is always treated as if it was set to [code]0.0[/code].
@@ -590,7 +590,12 @@
 			[b]Note:[/b] Only supported on Windows with the Forward+ renderer and the Vulkan rendering driver, and only if AMD's [code]amd_fidelityfx_loader_vk.dll[/code] and [code]amd_fidelityfx_upscaler_vk.dll[/code] are next to the executable. Otherwise, [constant SCALING_3D_MODE_FSR2] is used instead. Use [method RenderingDevice.has_feature] with [constant RenderingDevice.SUPPORTS_FSR3_UPSCALER] to check for support.
 			[b]Note:[/b] 3D MSAA is disabled while this mode is in use. XR is not supported and uses [constant SCALING_3D_MODE_FSR2] instead.
 		</constant>
-		<constant name="SCALING_3D_MODE_MAX" value="7" enum="Scaling3DMode">
+		<constant name="SCALING_3D_MODE_DLSS" value="7" enum="Scaling3DMode">
+			Use NVIDIA DLSS Super Resolution upscaling for the viewport's 3D buffer, or NVIDIA DLAA at native resolution ([code]1.0[/code]). The amount of scaling can be set using [member scaling_3d_scale]. Values less than [code]1.0[/code] will result in the viewport being upscaled using DLSS. Values greater than [code]1.0[/code] are not supported and bilinear downsampling will be used instead.
+			[b]Note:[/b] Only supported on Windows with the Forward+ renderer, the Vulkan rendering driver, an NVIDIA RTX GPU, and [code]nvngx_dlss.dll[/code] next to the executable. Otherwise, [constant SCALING_3D_MODE_FSR2] is used instead. Use [method RenderingDevice.has_feature] with [constant RenderingDevice.SUPPORTS_DLSS_UPSCALER] to check for support.
+			[b]Note:[/b] 3D MSAA is disabled while this mode is in use. XR is not supported and uses [constant SCALING_3D_MODE_FSR2] instead.
+		</constant>
+		<constant name="SCALING_3D_MODE_MAX" value="8" enum="Scaling3DMode">
 			Represents the size of the [enum Scaling3DMode] enum.
 		</constant>
 		<constant name="MSAA_DISABLED" value="0" enum="MSAA">

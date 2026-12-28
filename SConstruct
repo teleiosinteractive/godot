@@ -208,6 +208,7 @@ opts.Add(BoolVariable("opengl3", "Enable the OpenGL/GLES3 rendering driver", Tru
 opts.Add(BoolVariable("d3d12", "Enable the Direct3D 12 rendering driver on supported platforms", False))
 opts.Add(BoolVariable("metal", "Enable the Metal rendering driver on supported platforms (Apple arm64 only)", False))
 opts.Add(BoolVariable("use_volk", "Use the volk library to load the Vulkan loader dynamically", True))
+opts.Add(("dlss_sdk_path", "Path to NVIDIA DLSS SDK (empty to auto-detect ../DLSS; 'none' to disable)", ""))
 opts.Add(BoolVariable("accesskit", "Enable the AccessKit driver for screen reader support", True))
 opts.Add(BoolVariable("angle", "Enable the ANGLE rendering driver for OpenGL ES 3.0 on supported platforms", True))
 opts.Add(BoolVariable("sdl", "Enable the SDL3 input driver", True))
@@ -730,6 +731,40 @@ if not env["rendering_device"] or not (env["forward_mobile_renderer"] or env["fo
 # Must happen after the flags' definition, as configure is when most flags
 # are actually handled to change compile options, etc.
 detect.configure(env)
+
+# Optional NVIDIA DLSS / DLAA SDK (Vulkan on Windows x86_64).
+# Kept outside the repo so proprietary SDK files never enter the MIT-licensed tree.
+env["nvidia_dlss_enabled"] = False
+env["nvidia_dlss_inc"] = ""
+dlss_sdk_opt = env["dlss_sdk_path"]
+if (
+    env["platform"] == "windows"
+    and env["arch"] == "x86_64"
+    and env["vulkan"]
+    and env.msvc
+    and dlss_sdk_opt.lower() != "none"
+):
+    dlss_sdk = (
+        os.path.abspath(dlss_sdk_opt)
+        if dlss_sdk_opt
+        else os.path.abspath(os.path.join(Dir("#").abspath, "..", "DLSS"))
+    )
+    dlss_inc = os.path.join(dlss_sdk, "include")
+    if env["debug_crt"]:
+        dlss_lib_name = "nvsdk_ngx_s_dbg.lib" if env["use_static_cpp"] else "nvsdk_ngx_d_dbg.lib"
+    else:
+        dlss_lib_name = "nvsdk_ngx_s.lib" if env["use_static_cpp"] else "nvsdk_ngx_d.lib"
+    dlss_lib_dir = os.path.join(dlss_sdk, "lib", "Windows_x86_64", "x64")
+    dlss_lib = os.path.join(dlss_lib_dir, dlss_lib_name)
+    if os.path.isfile(os.path.join(dlss_inc, "nvsdk_ngx_helpers_vk.h")) and os.path.isfile(dlss_lib):
+        env["nvidia_dlss_enabled"] = True
+        env["nvidia_dlss_inc"] = dlss_inc
+        env.AppendUnique(LIBS=[env.File(dlss_lib)])
+        print_info(f"NVIDIA DLSS SDK enabled: {dlss_sdk} ({dlss_lib_name})")
+    elif dlss_sdk_opt:
+        print_warning(
+            f"dlss_sdk_path='{dlss_sdk_opt}' does not contain expected headers/lib ({dlss_lib}); building without DLSS."
+        )
 
 platform_string = env["platform"]
 if env.get("simulator"):

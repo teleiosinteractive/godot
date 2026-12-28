@@ -113,6 +113,18 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::ensure_fsr3(Rende
 	}
 }
 
+void RenderForwardClustered::RenderBufferDataForwardClustered::ensure_dlss(RendererRD::DLSSEffect *p_effect) {
+	if (dlss_context != nullptr && dlss_context->create_failed) {
+		memdelete(dlss_context);
+		dlss_context = nullptr;
+		dlss_context_failed = true;
+	}
+	if (dlss_context == nullptr && !dlss_context_failed) {
+		dlss_context = p_effect->create_context(render_buffers->get_internal_size(), render_buffers->get_target_size());
+		dlss_context_failed = dlss_context == nullptr;
+	}
+}
+
 #ifdef METAL_MFXTEMPORAL_ENABLED
 bool RenderForwardClustered::RenderBufferDataForwardClustered::ensure_mfx_temporal(RendererRD::MFXTemporalEffect *p_effect) {
 	if (mfx_temporal_context == nullptr) {
@@ -158,6 +170,12 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::free_data() {
 		fsr3_context = nullptr;
 	}
 	fsr3_context_failed = false;
+
+	if (dlss_context) {
+		memdelete(dlss_context);
+		dlss_context = nullptr;
+	}
+	dlss_context_failed = false;
 
 #ifdef METAL_MFXTEMPORAL_ENABLED
 	if (mfx_temporal_context) {
@@ -1899,6 +1917,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		SCALE_NONE,
 		SCALE_FSR2,
 		SCALE_FSR3,
+		SCALE_DLSS,
 		SCALE_MFX,
 	} scale_type = SCALE_NONE;
 
@@ -1908,6 +1927,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 			break;
 		case RSE::VIEWPORT_SCALING_3D_MODE_FSR3:
 			scale_type = (fsr3_effect != nullptr && RendererRD::FSR3Effect::is_supported()) ? SCALE_FSR3 : SCALE_FSR2;
+			break;
+		case RSE::VIEWPORT_SCALING_3D_MODE_DLSS:
+			scale_type = (dlss_effect != nullptr && RendererRD::DLSSEffect::is_supported()) ? SCALE_DLSS : SCALE_FSR2;
 			break;
 		case RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL:
 #ifdef METAL_MFXTEMPORAL_ENABLED
@@ -2359,7 +2381,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		RD::get_singleton()->draw_command_end_label();
 
 		if (using_motion_pass) {
-			if (scale_type == SCALE_MFX || scale_type == SCALE_FSR3) {
+			if (scale_type == SCALE_MFX || scale_type == SCALE_FSR3 || scale_type == SCALE_DLSS) {
 				// These upscalers need valid motion vectors everywhere, so start from those of the camera's movement.
 				motion_vectors_store->process(rb,
 						p_render_data->scene_data->cam_projection, p_render_data->scene_data->cam_transform,
@@ -2611,6 +2633,34 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	if (rb_data.is_valid() && (using_upscaling || using_taa)) {
 		bool temporal_reset = rb->consume_temporal_reset();
+		if (scale_type == SCALE_DLSS) {
+			rb_data->ensure_dlss(dlss_effect);
+			if (rb_data->get_dlss_context() != nullptr) {
+				RD::get_singleton()->draw_command_begin_label("DLSS");
+				RENDER_TIMESTAMP("DLSS");
+
+				for (uint32_t v = 0; v < rb->get_view_count(); v++) {
+					Vector2 jitter = p_render_data->scene_data->taa_jitter * Vector2(rb->get_internal_size()) * 0.5f;
+					RendererRD::DLSSEffect::Parameters params;
+					params.context = rb_data->get_dlss_context();
+					params.internal_size = rb->get_internal_size();
+					params.target_size = rb->get_target_size();
+					params.color = rb->get_internal_texture(v);
+					params.depth = rb->get_depth_texture(v);
+					params.velocity = rb->get_velocity_buffer(false, v);
+					params.output = rb->get_upscaled_texture(v);
+					params.jitter = jitter;
+					params.delta_time = float(time_step);
+					params.reset_accumulation = temporal_reset;
+
+					dlss_effect->upscale(params);
+				}
+
+				RD::get_singleton()->draw_command_end_label();
+			} else {
+				scale_type = SCALE_FSR2;
+			}
+		}
 		if (scale_type == SCALE_FSR3) {
 			rb_data->ensure_fsr3(fsr3_effect);
 			if (rb_data->get_fsr3_context() != nullptr) {
@@ -5490,6 +5540,7 @@ RenderForwardClustered::RenderForwardClustered() {
 	taa = memnew(RendererRD::TAA);
 	fsr2_effect = memnew(RendererRD::FSR2Effect);
 	fsr3_effect = memnew(RendererRD::FSR3Effect);
+	dlss_effect = memnew(RendererRD::DLSSEffect);
 	ss_effects = memnew(RendererRD::SSEffects);
 	motion_vectors_store = memnew(RendererRD::MotionVectorsStore);
 #ifdef METAL_MFXTEMPORAL_ENABLED
@@ -5516,6 +5567,11 @@ RenderForwardClustered::~RenderForwardClustered() {
 	if (fsr3_effect) {
 		memdelete(fsr3_effect);
 		fsr3_effect = nullptr;
+	}
+
+	if (dlss_effect) {
+		memdelete(dlss_effect);
+		dlss_effect = nullptr;
 	}
 
 #ifdef METAL_MFXTEMPORAL_ENABLED
